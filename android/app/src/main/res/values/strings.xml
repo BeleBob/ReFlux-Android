@@ -351,6 +351,8 @@
     <string name="wizard_yandex_link">Yandex document link</string>
     <string name="wizard_mailru_link">Mail.ru public link</string>
     <string name="wizard_cups_detail">The app will create the rooms</string>
+    <string name="wizard_telemost_link">Telemost meeting link</string>
+    <string name="wizard_telemost_detail">Create the meeting in a browser and paste the link here</string>
     <string name="wizard_install">INSTALLATION</string>
     <string name="wizard_auto_update">Update the core automatically</string>
     <string name="wizard_auto_update_detail">The setting is shared by all channels on the VPS</string>
@@ -397,6 +399,7 @@
     <string name="wizard_closing_ssh">Closing the SSH connection…</string>
     <string name="wizard_need_yandex_link">Enter the Yandex document link</string>
     <string name="wizard_need_mailru_link">Enter the Mail.ru public link</string>
+    <string name="wizard_need_telemost_link">Enter the Telemost meeting link</string>
     <string name="wizard_preparing_plan">Preparing the installation plan…</string>
     <string name="wizard_no_port">The server did not give the channel\'s port</string>
     <string name="wizard_plan_ready">The plan is ready</string>
