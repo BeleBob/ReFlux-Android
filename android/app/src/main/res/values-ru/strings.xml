@@ -653,16 +653,11 @@
     <string name="test_title">Тест подключения</string>
     <string name="test_running">Проверяю…</string>
     <string name="test_off">Сначала включите подключение</string>
-    <string name="test_session_ok">Сервер отвечает</string>
-    <string name="test_session_classic">Сервер отвечает (классический режим)</string>
     <string name="test_session_fail">Связи с сервером нет</string>
-    <string name="test_carrier_live">%1$s: передаёт данные</string>
-    <string name="test_carrier_heard">слышен %1$d с назад</string>
     <string name="test_carrier_attached">%1$s: подключён, но сервер по нему не слышен</string>
     <string name="test_carrier_login">%1$s: ждёт входа в mail.ru</string>
     <string name="test_carrier_down">%1$s: не подключён</string>
-    <string name="test_mailru_off">mail.ru: не используется в этом профиле</string>
-    <string name="test_site_ok">%1$s через сервер: %2$d мс</string>
+    <string name="test_ping">Пинг: %1$d мс</string>
     <string name="test_site_fail">%1$s через сервер: нет ответа (%2$s)</string>
     <string name="test_site_unavailable">Сайты проверяются только в режиме Session</string>
     <string name="test_all_ok">Всё работает</string>

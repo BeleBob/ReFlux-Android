@@ -653,16 +653,11 @@
     <string name="test_title">Connection test</string>
     <string name="test_running">Checking…</string>
     <string name="test_off">Turn the connection on first</string>
-    <string name="test_session_ok">The server answers</string>
-    <string name="test_session_classic">The server answers (classic mode)</string>
     <string name="test_session_fail">No connection to the server</string>
-    <string name="test_carrier_live">%1$s: carries traffic</string>
-    <string name="test_carrier_heard">heard %1$d s ago</string>
     <string name="test_carrier_attached">%1$s: connected, but the server is not heard over it</string>
     <string name="test_carrier_login">%1$s: waits for the mail.ru sign-in</string>
     <string name="test_carrier_down">%1$s: not connected</string>
-    <string name="test_mailru_off">mail.ru: not used in this profile</string>
-    <string name="test_site_ok">%1$s through the server: %2$d ms</string>
+    <string name="test_ping">Ping: %1$d ms</string>
     <string name="test_site_fail">%1$s through the server: no answer (%2$s)</string>
     <string name="test_site_unavailable">Sites can be checked only in the Session mode</string>
     <string name="test_all_ok">Everything works</string>

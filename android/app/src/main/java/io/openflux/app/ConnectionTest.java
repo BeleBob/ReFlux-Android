@@ -10,8 +10,9 @@ import java.util.List;
 
 import io.openflux.bridge.mobile.Mobile;
 
-// The connection test on the home screen: whether the server answers,
-// which channels carry traffic, and whether sites open through the server.
+// The connection test on the home screen: the ping through the server
+// first, then only what needs attention. Kept short on purpose: a healthy
+// tunnel is one line, and every other line is a warning or an error.
 // Runs on a worker thread (the site checks take up to seconds); the home
 // screen shows the lines.
 final class ConnectionTest {
@@ -42,12 +43,10 @@ final class ConnectionTest {
         boolean connected = proxyMode ? Mobile.proxyIsConnected() : Mobile.isConnected();
         if (!connected) {
             lines.add(new Line(FAIL, c.getString(R.string.test_session_fail)));
-        } else {
-            lines.add(new Line(OK, c.getString("classic".equals(Mobile.connectionMode())
-                    ? R.string.test_session_classic : R.string.test_session_ok)));
+            return lines;
         }
+        sites(c, lines);     // the ping opens the report
         carriers(c, profile, lines);
-        if (connected) sites(c, lines);
         return lines;
     }
 
@@ -58,18 +57,16 @@ final class ConnectionTest {
         return worst;
     }
 
+    // Only the carriers that need attention: one that carries traffic says
+    // nothing the report has to repeat.
     private static void carriers(Context c, Profile profile, List<Line> lines) {
-        long now = System.currentTimeMillis();
         try {
             JSONArray carriers = new JSONArray(Mobile.carrierStatus());
             for (int i = 0; i < carriers.length(); i++) {
                 JSONObject t = carriers.getJSONObject(i);
                 String name = Profile.carriersLabel(c, t.optString("name"), "");
                 if (t.optBoolean("live")) {
-                    long heard = t.optLong("heard_ms");
-                    String text = c.getString(R.string.test_carrier_live, name);
-                    if (heard > 0) text += " · " + c.getString(R.string.test_carrier_heard, Math.max(0, (now - heard) / 1000));
-                    lines.add(new Line(OK, text));
+                    continue;
                 } else if (t.optBoolean("attached")) {
                     lines.add(new Line(WARN, c.getString(R.string.test_carrier_attached, name)));
                 } else if ("mailru".equals(t.optString("type")) && !MailruLogin.signedIn()) {
@@ -79,14 +76,15 @@ final class ConnectionTest {
                 }
             }
         } catch (Exception e) {
-            // No Session status: the line above already says how it is.
-        }
-        if (profile != null && profile.mailruLeftOut()) {
-            lines.add(new Line(OK, c.getString(R.string.test_mailru_off)));
+            // No Session status: the lines above already say how it is.
         }
     }
 
+    // The ping of the fastest site that answered, and a line of its own for
+    // every site that did not: the report opens with the ping.
     private static void sites(Context c, List<Line> lines) {
+        long best = Long.MAX_VALUE;
+        List<Line> failed = new ArrayList<>();
         for (String[] site : SITES) {
             try {
                 JSONObject r = new JSONObject(Mobile.probeTunnel(site[1], 10_000));
@@ -95,13 +93,17 @@ final class ConnectionTest {
                     return;
                 }
                 if (r.optBoolean("ok")) {
-                    lines.add(new Line(OK, c.getString(R.string.test_site_ok, site[0], r.optLong("ms"))));
+                    best = Math.min(best, r.optLong("ms"));
                 } else {
-                    lines.add(new Line(FAIL, c.getString(R.string.test_site_fail, site[0], r.optString("error"))));
+                    failed.add(new Line(FAIL, c.getString(R.string.test_site_fail, site[0], r.optString("error"))));
                 }
             } catch (Exception e) {
-                lines.add(new Line(FAIL, c.getString(R.string.test_site_fail, site[0], String.valueOf(e.getMessage()))));
+                failed.add(new Line(FAIL, c.getString(R.string.test_site_fail, site[0], String.valueOf(e.getMessage()))));
             }
         }
+        if (best != Long.MAX_VALUE) {
+            lines.add(new Line(OK, c.getString(R.string.test_ping, best)));
+        }
+        lines.addAll(failed);
     }
 }
