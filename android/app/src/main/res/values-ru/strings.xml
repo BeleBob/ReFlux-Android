@@ -351,6 +351,8 @@
     <string name="wizard_yandex_link">Ссылка на документ Яндекса</string>
     <string name="wizard_mailru_link">Публичная ссылка Mail.ru</string>
     <string name="wizard_cups_detail">Комнаты создаст приложение</string>
+    <string name="wizard_telemost_link">Ссылка на встречу Телемоста</string>
+    <string name="wizard_telemost_detail">Встречу создайте в браузере и вставьте ссылку сюда</string>
     <string name="wizard_install">УСТАНОВКА</string>
     <string name="wizard_auto_update">Автоматически обновлять ядро</string>
     <string name="wizard_auto_update_detail">Настройка общая для всех каналов VPS</string>
@@ -397,6 +399,7 @@
     <string name="wizard_closing_ssh">Закрытие SSH-соединения…</string>
     <string name="wizard_need_yandex_link">Укажите ссылку на документ Яндекса</string>
     <string name="wizard_need_mailru_link">Укажите публичную ссылку Mail.ru</string>
+    <string name="wizard_need_telemost_link">Укажите ссылку на встречу Телемоста</string>
     <string name="wizard_preparing_plan">Подготовка плана установки…</string>
     <string name="wizard_no_port">Сервер не указал порт канала</string>
     <string name="wizard_plan_ready">План готов</string>

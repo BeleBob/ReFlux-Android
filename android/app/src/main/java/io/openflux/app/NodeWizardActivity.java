@@ -74,8 +74,8 @@ public final class NodeWizardActivity extends Activity {
     private FlowStyle ui;
     private final Map<CheckBox, View> choiceFields = new HashMap<>();
     private EditText hostInput, sshPortInput, userInput, passwordInput, privateKeyInput, passphraseInput;
-    private EditText yandexInput, mailruInput, sudoInput;
-    private CheckBox yandexCheck, mailruCheck, cupsCheck, autoUpdateCheck;
+    private EditText yandexInput, mailruInput, telemostInput, sudoInput;
+    private CheckBox yandexCheck, mailruCheck, cupsCheck, telemostCheck, autoUpdateCheck;
     private Button connectButton, changeServerButton, planButton, changeButton, applyButton, verifyButton, saveButton, removeButton;
     private TextView intro, connectedHost, serverInfo, planInfo;
     private TextView keyFileInfo;
@@ -247,6 +247,12 @@ public final class NodeWizardActivity extends Activity {
         choiceFields.put(mailruCheck, (View) mailruInput.getTag());
         ((View) mailruInput.getTag()).setVisibility(View.GONE);
         cupsCheck = choiceTile(configSection, "Cups.online", getString(R.string.wizard_cups_detail), R.drawable.ic_code);
+        telemostCheck = choiceTile(configSection, "Yandex Telemost",
+                getString(R.string.wizard_telemost_detail), R.drawable.ic_yandex);
+        telemostInput = field(configSection, getString(R.string.wizard_telemost_link), "https://telemost.yandex.ru/j/…",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        choiceFields.put(telemostCheck, (View) telemostInput.getTag());
+        ((View) telemostInput.getTag()).setVisibility(View.GONE);
         sectionLabel(configSection, getString(R.string.wizard_install));
         autoUpdateCheck = choiceTile(configSection, getString(R.string.wizard_auto_update),
                 getString(R.string.wizard_auto_update_detail), R.drawable.ic_swap);
@@ -738,10 +744,10 @@ public final class NodeWizardActivity extends Activity {
         chooseKeyButton.setEnabled(!connected && !busy && usePrivateKey);
         for (LinearLayout row : authRows) row.setEnabled(!connected && !busy);
         boolean editable = connected && !planned && !applied && savedProfileId == 0 && !busy;
-        for (EditText input : new EditText[]{yandexInput, mailruInput}) input.setEnabled(editable);
+        for (EditText input : new EditText[]{yandexInput, mailruInput, telemostInput}) input.setEnabled(editable);
         sudoInput.setEnabled(editable);
         ((View) sudoInput.getTag()).setAlpha(editable ? 1f : 0.55f);
-        for (CheckBox check : new CheckBox[]{yandexCheck, mailruCheck, cupsCheck, autoUpdateCheck}) {
+        for (CheckBox check : new CheckBox[]{yandexCheck, mailruCheck, cupsCheck, telemostCheck, autoUpdateCheck}) {
             check.setEnabled(editable);
             ((View) check.getTag()).setAlpha(editable ? 1f : 0.55f);
         }
@@ -1020,9 +1026,11 @@ public final class NodeWizardActivity extends Activity {
             yandexCheck.setChecked(false);
             mailruCheck.setChecked(false);
             cupsCheck.setChecked(false);
+            telemostCheck.setChecked(false);
             autoUpdateCheck.setChecked(false);
             yandexInput.setText("");
             mailruInput.setText("");
+            telemostInput.setText("");
             sudoInput.setText("");
             planInfo.setText("");
             planActions.removeAllViews();
@@ -1037,9 +1045,11 @@ public final class NodeWizardActivity extends Activity {
     private void plan() {
         String yandex = yandexInput.getText().toString().trim();
         String mailru = mailruInput.getText().toString().trim();
+        String telemost = telemostInput.getText().toString().trim();
         boolean withYandex = yandexCheck.isChecked();
         boolean withMailru = mailruCheck.isChecked();
         boolean withCups = cupsCheck.isChecked();
+        boolean withTelemost = telemostCheck.isChecked();
         boolean autoUpdate = autoUpdateCheck.isChecked();
         if (withYandex && yandex.isEmpty()) {
             showWarning(getString(R.string.wizard_need_yandex_link));
@@ -1047,6 +1057,10 @@ public final class NodeWizardActivity extends Activity {
         }
         if (withMailru && mailru.isEmpty()) {
             showWarning(getString(R.string.wizard_need_mailru_link));
+            return;
+        }
+        if (withTelemost && telemost.isEmpty()) {
+            showWarning(getString(R.string.wizard_need_telemost_link));
             return;
         }
         String oldRooms = cupsRooms;
@@ -1061,6 +1075,7 @@ public final class NodeWizardActivity extends Activity {
             if (withYandex) transports.put(new JSONObject().put("type", "vyandex").put("url", yandex));
             if (withMailru) transports.put(new JSONObject().put("type", "mailru").put("url", mailru));
             if (withCups) transports.put(new JSONObject().put("type", "cupsonline").put("url", rooms));
+            if (withTelemost) transports.put(new JSONObject().put("type", "telemost").put("url", telemost));
             JSONObject answer = response(Mobile.nodePlan(channelId, 0, transports.toString(), false, autoUpdate, ""));
             answer.put("cupsRooms", rooms);
             if (ok(answer)) answer.put("transportsJson", transports.toString());
