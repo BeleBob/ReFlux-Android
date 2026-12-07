@@ -686,7 +686,10 @@ public final class MainActivity extends Activity {
             // Edge-to-edge (targetSdk 35) means the window is not resized for
             // the keyboard: lift the page above it ourselves. The shrinking
             // ScrollView then brings the focused field back into view.
-            body.setPadding(side, top + insets.getSystemWindowInsetTop(), side, keyboardOpen ? bottom : 0);
+            navSideInsetLeft = insets.getSystemWindowInsetLeft();
+            navSideInsetRight = insets.getSystemWindowInsetRight();
+            body.setPadding(side + navSideInsetLeft, top + insets.getSystemWindowInsetTop(),
+                    side + navSideInsetRight, keyboardOpen ? bottom : 0);
             if (pinnedSave != null) pinnedSave.setVisibility(keyboardOpen ? View.GONE : View.VISIBLE);
             View nav = root.getChildAt(root.getChildCount() - 1);
             navScrim.setVisibility(keyboardOpen ? View.GONE : View.VISIBLE);
@@ -1039,8 +1042,8 @@ public final class MainActivity extends Activity {
     // currently known (see buildShell()'s insets listener).
     private FrameLayout.LayoutParams navLayoutParams() {
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-1, navHeight(), Gravity.BOTTOM);
-        params.leftMargin = dp(12);
-        params.rightMargin = dp(12);
+        params.leftMargin = dp(12) + navSideInsetLeft;
+        params.rightMargin = dp(12) + navSideInsetRight;
         params.bottomMargin = dp(10) + navBottomInset;
         return params;
     }
@@ -1048,6 +1051,11 @@ public final class MainActivity extends Activity {
     private int navHeight() {
         return dp(68);
     }
+
+    // The side system bars (landscape, a split screen, a foldable): the pill
+    // shifts inside them, the pages get them from body's padding.
+    private int navSideInsetLeft;
+    private int navSideInsetRight;
 
     // Gradient scrim behind the pill: transparent at the top, fading down to
     // the app background, so content scrolling behind the pill fades out
@@ -1268,6 +1276,7 @@ public final class MainActivity extends Activity {
             case "telemost": return R.drawable.ic_yandex;
             case "mailru": return R.drawable.ic_mailru;
             case "cupsonline":
+            case "avito":
             case "script": return R.drawable.ic_code;
             case "oneme": return R.drawable.ic_max;
             case "direct": return R.drawable.ic_link;
@@ -3450,11 +3459,36 @@ public final class MainActivity extends Activity {
         // Session cannot run without the key; classic mode can.
         setFloatingLabel(encryptionInput, editorSession
                 ? getString(R.string.e2e_key) : getString(R.string.e2e_key_optional));
-        if (encryptionHintView != null) {
-            encryptionHintView.setText(editorSession
-                    ? getString(R.string.e2e_key_session_hint)
-                    : getString(R.string.e2e_key_optional_hint));
+        updateEncryptionHint();
+    }
+
+    // The key's hint says what the key does and whether the one typed fits:
+    // Session cannot start without it, the classic mode can, but then the
+    // traffic is not encrypted at all.
+    private void updateEncryptionHint() {
+        if (encryptionHintView == null) return;
+        String base = editorSession
+                ? getString(R.string.e2e_key_session_hint)
+                : getString(R.string.e2e_key_optional_hint);
+        String key = encryptionInput == null ? "" : encryptionInput.getText().toString().trim();
+        String state;
+        int color;
+        if (key.isEmpty()) {
+            state = getString(editorSession ? R.string.e2e_key_needed : R.string.e2e_key_none_classic);
+            color = editorSession ? warningColor() : secondary;
+        } else if (key.length() < 16) {
+            state = getString(R.string.e2e_key_short);
+            color = warningColor();
+        } else {
+            state = getString(R.string.e2e_key_ok);
+            color = accent;
         }
+        encryptionHintView.setText(base + "\n" + state);
+        encryptionHintView.setTextColor(color);
+    }
+
+    private int warningColor() {
+        return 0xFFFBBF24; // the mail.ru notice's amber
     }
 
     private View buildSessionFields() {
@@ -3542,10 +3576,10 @@ public final class MainActivity extends Activity {
 
         List<ScriptStore.Script> scripts = new ScriptStore(this).usable();
         boolean js = !scripts.isEmpty() || "script".equals(t.type);
-        String[] types = js ? new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "telemost", "oneme", "script"}
-                : new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "telemost", "oneme"};
-        String[] typeLabels = js ? new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Telemost", "MAX", "JS"}
-                : new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Telemost", "MAX"};
+        String[] types = js ? new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "oneme", "script"}
+                : new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "oneme"};
+        String[] typeLabels = js ? new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "MAX", "JS"}
+                : new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "MAX"};
         card.addView(chips(typeLabels, java.util.Arrays.asList(types).indexOf(t.type), i -> {
             t.type = types[i];
             t.value = "";
@@ -3642,6 +3676,10 @@ public final class MainActivity extends Activity {
                 if (value.isEmpty()) return allowEmptyCups ? null : getString(R.string.cups_need_code);
                 return isValidDocumentUrl(value) || CUPS_ROOMS_CODE.matcher(value).matches()
                         ? null : getString(R.string.cups_bad_code);
+            case "avito":
+                if (value.isEmpty()) return allowEmptyCups ? null : getString(R.string.avito_need_code);
+                return isValidDocumentUrl(value) || CUPS_ROOMS_CODE.matcher(value).matches()
+                        ? null : getString(R.string.avito_bad_code);
             case "boards":
                 return isValidDocumentUrl(value) ? null : getString(R.string.value_need_board_link, label);
             case "telemost":
@@ -3659,6 +3697,7 @@ public final class MainActivity extends Activity {
             case "boards": return getString(R.string.boards_link);
             case "mailru": return getString(R.string.mailru_link);
             case "cupsonline": return getString(R.string.cups_code);
+            case "avito": return getString(R.string.avito_code);
             case "telemost": return getString(R.string.telemost_link);
             case "vyandex": return getString(R.string.vyandex_link);
             default: return getString(R.string.yandex_link);
@@ -3692,17 +3731,18 @@ public final class MainActivity extends Activity {
     }
 
     private View buildTransportTypeSelector() {
-        String[] builtIn = {"yandex", "vyandex", "boards", "mailru", "cupsonline", "oneme"};
+        String[] builtIn = {"yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "oneme"};
         String[][] builtInLabels = {
                 {"Yandex Docs", getString(R.string.yandex_doc)},
                 {"Yandex Docs (Volga)", getString(R.string.experimental)},
                 {"Yandex Board", getString(R.string.boards_detail)},
                 {"Mail.ru Docs", getString(R.string.mailru_doc)},
                 {"Cups.online", getString(R.string.cups_detail)},
+                {"Avito Code", getString(R.string.avito_detail)},
                 {"MAX (OneMe)", getString(R.string.max_detail)},
         };
         int[] builtInIcons = {R.drawable.ic_yandex, R.drawable.ic_yandex, R.drawable.ic_yandex,
-                R.drawable.ic_mailru, R.drawable.ic_code, R.drawable.ic_max};
+                R.drawable.ic_mailru, R.drawable.ic_code, R.drawable.ic_code, R.drawable.ic_max};
         List<ScriptStore.Script> scripts = new ScriptStore(this).usable();
 
         LinearLayout box = new LinearLayout(this);
@@ -5109,6 +5149,11 @@ public final class MainActivity extends Activity {
                 dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL);
         eye.rightMargin = dp(4);
         field.addView(encryptionVisibilityButton, eye);
+        encryptionInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) { updateEncryptionHint(); }
+        });
         return floating(field, encryptionInput);
     }
 
