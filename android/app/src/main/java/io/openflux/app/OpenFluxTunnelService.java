@@ -107,7 +107,15 @@ public final class OpenFluxTunnelService extends VpnService {
     // observes a drop, used to measure how long we've been down for the
     // Kill Switch off opt-out watchdog below.
     private volatile long disconnectedSinceMs;
+    // 0 means "a Session is live now"; see SESSION_RESTART_MS.
+    private long sessionDownSinceMs;
+    private long sessionRestartPauseMs = SESSION_RESTART_MS;
     private static final long KILL_SWITCH_GRACE_MS = 30_000;
+    // No Session for this long (while the tunnel is up) and the tunnel is
+    // brought up again; each fruitless attempt adds SESSION_RESTART_MS to
+    // the pause, up to SESSION_RESTART_MAX_MS (see healthChecker).
+    private static final long SESSION_RESTART_MS = 45_000;
+    private static final long SESSION_RESTART_MAX_MS = 5 * 60_000;
     // Pauses between attempts to bring the tunnel up (startTunnel).
     private static final long CONNECT_RETRY_MIN_MS = 2_000;
     private static final long CONNECT_RETRY_MAX_MS = 60_000;
@@ -181,8 +189,32 @@ public final class OpenFluxTunnelService extends VpnService {
                     lastError = killSwitch
                             ? getString(R.string.tunnel_killswitch_reconnecting)
                             : getString(R.string.transport_reconnecting);
+                    // A Session that died does not always come back on its
+                    // own: its hellos go into carriers whose far side is not
+                    // there any more (a node restarted, the documents moved),
+                    // and with the kill switch on that is a tunnel that
+                    // blocks everything and never recovers. Bring the tunnel
+                    // up again after sessionDownGraceMs, and wait longer each
+                    // time it does not help.
+                    if (active) {
+                        if (sessionDownSinceMs == 0L) {
+                            sessionDownSinceMs = now;
+                        } else if (now - sessionDownSinceMs >= sessionRestartPauseMs && lastStart != null) {
+                            final long down = (now - sessionDownSinceMs) / 1000;
+                            sessionDownSinceMs = now;
+                            sessionRestartPauseMs = Math.min(sessionRestartPauseMs + SESSION_RESTART_MS, SESSION_RESTART_MAX_MS);
+                            LogBuffer.add("[ANDROID] " + getString(R.string.log_session_restarted, down));
+                            Intent next = new Intent(lastStart);
+                            notificationHandler.post(() -> {
+                                restartWith(next);
+                                lastError = getString(R.string.tunnel_session_restarted);
+                            });
+                        }
+                    }
                 } else {
                     disconnectedSinceMs = 0L;
+                    sessionDownSinceMs = 0L;
+                    sessionRestartPauseMs = SESSION_RESTART_MS;
                     if (Status.CONNECTING.equals(status) && active) {
                         status = Status.CONNECTED;
                         lastError = getString(R.string.transport_restored);
@@ -218,6 +250,8 @@ public final class OpenFluxTunnelService extends VpnService {
         lastSampledReceived = 0;
         lastSampledAt = SystemClock.elapsedRealtime();
         disconnectedSinceMs = 0L;
+        sessionDownSinceMs = 0L;
+        sessionRestartPauseMs = SESSION_RESTART_MS;
         notificationHandler.removeCallbacks(speedUpdater);
         notificationHandler.post(speedUpdater);
         notificationHandler.removeCallbacks(healthChecker);
