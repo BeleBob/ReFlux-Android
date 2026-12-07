@@ -110,12 +110,20 @@ public final class OpenFluxTunnelService extends VpnService {
     // 0 means "a Session is live now"; see SESSION_RESTART_MS.
     private long sessionDownSinceMs;
     private long sessionRestartPauseMs = SESSION_RESTART_MS;
+    // When this live stretch of a Session began (SESSION_HEALTHY_MS).
+    private long sessionUpSinceMs;
+    // restartWith starts the service from inside: the growing pause must
+    // survive it.
+    private boolean restartingInternally;
     private static final long KILL_SWITCH_GRACE_MS = 30_000;
     // No Session for this long (while the tunnel is up) and the tunnel is
     // brought up again; each fruitless attempt adds SESSION_RESTART_MS to
     // the pause, up to SESSION_RESTART_MAX_MS (see healthChecker).
     private static final long SESSION_RESTART_MS = 45_000;
     private static final long SESSION_RESTART_MAX_MS = 5 * 60_000;
+    // A Session up this long is a healthy tunnel: the pause goes back to
+    // SESSION_RESTART_MS.
+    private static final long SESSION_HEALTHY_MS = 2 * 60_000;
     // Pauses between attempts to bring the tunnel up (startTunnel).
     private static final long CONNECT_RETRY_MIN_MS = 2_000;
     private static final long CONNECT_RETRY_MAX_MS = 60_000;
@@ -175,6 +183,7 @@ public final class OpenFluxTunnelService extends VpnService {
                 boolean connected = Mobile.isConnected();
                 if (!connected) {
                     long now = SystemClock.elapsedRealtime();
+                    sessionUpSinceMs = 0L;
                     if (disconnectedSinceMs == 0L) disconnectedSinceMs = now;
                     boolean killSwitch = getSharedPreferences(MainActivity.SETTINGS_PREFS_NAME, MODE_PRIVATE)
                             .getBoolean("kill_switch", true);
@@ -194,9 +203,13 @@ public final class OpenFluxTunnelService extends VpnService {
                     // there any more (a node restarted, the documents moved),
                     // and with the kill switch on that is a tunnel that
                     // blocks everything and never recovers. Bring the tunnel
-                    // up again after sessionDownGraceMs, and wait longer each
-                    // time it does not help.
-                    if (active) {
+                    // up again after sessionRestartPauseMs, and wait longer
+                    // each time it does not help. A check the person is
+                    // solving needs the session it arrived on: restarting now
+                    // would throw it away, and the count starts afresh after it.
+                    if (active && (awaitingCaptcha.get() || checkPending())) {
+                        sessionDownSinceMs = 0L;
+                    } else if (active) {
                         if (sessionDownSinceMs == 0L) {
                             sessionDownSinceMs = now;
                         } else if (now - sessionDownSinceMs >= sessionRestartPauseMs && lastStart != null) {
@@ -214,7 +227,13 @@ public final class OpenFluxTunnelService extends VpnService {
                 } else {
                     disconnectedSinceMs = 0L;
                     sessionDownSinceMs = 0L;
-                    sessionRestartPauseMs = SESSION_RESTART_MS;
+                    // A Session that stays up for a while is a healthy tunnel:
+                    // the next failure starts from the short pause again.
+                    if (sessionUpSinceMs == 0L) {
+                        sessionUpSinceMs = SystemClock.elapsedRealtime();
+                    } else if (SystemClock.elapsedRealtime() - sessionUpSinceMs >= SESSION_HEALTHY_MS) {
+                        sessionRestartPauseMs = SESSION_RESTART_MS;
+                    }
                     if (Status.CONNECTING.equals(status) && active) {
                         status = Status.CONNECTED;
                         lastError = getString(R.string.transport_restored);
@@ -251,7 +270,6 @@ public final class OpenFluxTunnelService extends VpnService {
         lastSampledAt = SystemClock.elapsedRealtime();
         disconnectedSinceMs = 0L;
         sessionDownSinceMs = 0L;
-        sessionRestartPauseMs = SESSION_RESTART_MS;
         notificationHandler.removeCallbacks(speedUpdater);
         notificationHandler.post(speedUpdater);
         notificationHandler.removeCallbacks(healthChecker);
@@ -276,6 +294,10 @@ public final class OpenFluxTunnelService extends VpnService {
             return START_NOT_STICKY;
         }
         if (running) return START_STICKY;
+        // A tunnel the person starts starts over: only a restart by the
+        // health checker (which comes through here too, see restartWith)
+        // keeps the growing pause.
+        if (!restartingInternally) sessionRestartPauseMs = SESSION_RESTART_MS;
 
         // A foreground service started via startForegroundService() must call
         // startForeground() right away - any early stopSelf() before that
@@ -760,7 +782,12 @@ public final class OpenFluxTunnelService extends VpnService {
         closeTunnel();
         stopCore();
         running = false;
-        onStartCommand(next, 0, 0);
+        restartingInternally = true;
+        try {
+            onStartCommand(next, 0, 0);
+        } finally {
+            restartingInternally = false;
+        }
     }
 
     private synchronized void stopTunnel() {
