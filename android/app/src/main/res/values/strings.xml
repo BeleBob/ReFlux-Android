@@ -63,6 +63,7 @@
     <string name="err_no_tun">Android did not create the TUN interface</string>
     <string name="tunnel_offer_applied">The server updated the channel\'s documents: reconnecting</string>
     <string name="tunnel_probe_failed">The internet did not answer through the tunnel: reconnecting</string>
+    <string name="tunnel_session_restarted">No answer from the exit for a while: bringing the tunnel up again</string>
     <string name="transport_direct">Direct (TCP to the node)</string>
     <string name="transport_script">JS transport</string>
     <string name="script_needs_session">A JS transport works only in Session mode</string>
@@ -522,6 +523,7 @@
     <string name="script_author_version">%1$s · version %2$s</string>
     <string name="log_stop_requested">Stop requested: %1$s</string>
     <string name="log_tunnel_revoked">The tunnel stopped: Android gave the VPN to another app</string>
+    <string name="log_session_restarted">No Session with the exit for %1$d s: starting the tunnel again</string>
     <string name="log_tunnel_permission_denied">The permission to create the tunnel was not given</string>
     <string name="log_exit_client_connected">A client connected to the exit node</string>
     <string name="log_connected">Connected (%1$s)</string>

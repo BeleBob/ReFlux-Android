@@ -63,6 +63,7 @@
     <string name="err_no_tun">Android не создал TUN-интерфейс</string>
     <string name="tunnel_offer_applied">Сервер обновил документы канала — переподключение</string>
     <string name="tunnel_probe_failed">Интернет через туннель не отвечал — переподключение</string>
+    <string name="tunnel_session_restarted">Выход долго не отвечает — поднимаю туннель заново</string>
     <string name="transport_direct">Direct (TCP до ноды)</string>
     <string name="transport_script">JS-транспорт</string>
     <string name="script_needs_session">JS-транспорт работает только в режиме Session</string>
@@ -522,6 +523,7 @@
     <string name="script_author_version">%1$s · версия %2$s</string>
     <string name="log_stop_requested">Запрошена остановка: %1$s</string>
     <string name="log_tunnel_revoked">Туннель остановлен: Android отдал VPN другому приложению</string>
+    <string name="log_session_restarted">Сессии с выходом нет %1$d с — запускаю туннель заново</string>
     <string name="log_tunnel_permission_denied">Разрешение на создание туннеля не выдано</string>
     <string name="log_exit_client_connected">Клиент подключился к выходной ноде</string>
     <string name="log_connected">Подключено (%1$s)</string>
