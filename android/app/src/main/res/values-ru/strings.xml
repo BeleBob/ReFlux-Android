@@ -266,6 +266,10 @@
     <string name="e2e_key_optional">Ключ сквозного шифрования (необязательно)</string>
     <string name="e2e_key_session_hint">Обязателен для Session: одинаковый секрет (минимум 16 символов) на телефоне и ноде.</string>
     <string name="e2e_key_optional_hint">Необязательно: оставьте пустым, чтобы подключаться без сквозного шифрования (например, к обычному exit-node апстрима). Если заполняете - нужен одинаковый секрет (минимум 16 символов) на телефоне и VDS.</string>
+    <string name="e2e_key_ok">Ключ подходит.</string>
+    <string name="e2e_key_short">Ключ короче 16 символов.</string>
+    <string name="e2e_key_none_classic">Ключа нет: трафик не шифруется.</string>
+    <string name="e2e_key_needed">Для Session ключ обязателен.</string>
     <string name="session_hint">Все транспорты работают одновременно, трафик идёт по самому приоритетному из работающих, при его отказе - по следующему. Нода должна быть запущена с --negotiate и теми же транспортами (--transports), в --url - ссылка самого приоритетного транспорта с документом. Ключ шифрования обязателен.</string>
     <string name="main_priority">Приоритет основного транспорта (больше - важнее)</string>
     <string name="extra_transports">ДОПОЛНИТЕЛЬНЫЕ ТРАНСПОРТЫ</string>
@@ -274,10 +278,13 @@
     <string name="max_need_token">MAX: укажите Web token</string>
     <string name="cups_need_code">Cups.online: укажите код комнат с ноды</string>
     <string name="cups_bad_code">Cups.online: код комнат - строка base64 из лога ноды</string>
+    <string name="avito_need_code">Avito Code: укажите код комнат с ноды</string>
+    <string name="avito_bad_code">Avito Code: код комнат - строка base64 из лога ноды</string>
     <string name="direct_address">Адрес ноды (host:port)</string>
     <string name="boards_link">Ссылка на доску Yandex Board</string>
     <string name="mailru_link">Ссылка на документ Mail.ru</string>
     <string name="cups_code">Код комнат Cups.online (base64)</string>
+    <string name="avito_code">Код комнат Avito Code (base64)</string>
     <string name="telemost_link">Ссылка на встречу Телемоста (telemost.yandex.ru/j/…)</string>
     <string name="vyandex_link">Ссылка на документ Yandex (Volga)</string>
     <string name="yandex_link">Ссылка на документ Yandex</string>
@@ -286,6 +293,7 @@
     <string name="boards_detail">Доска Яндекса, экспериментальный</string>
     <string name="mailru_doc">Документ в Облаке Mail.ru</string>
     <string name="cups_detail">Комнаты live-coding, код комнат с ноды</string>
+    <string name="avito_detail">Комнаты редактора кода, код комнат с ноды</string>
     <string name="max_detail">Звонок MAX, нужен Web token</string>
     <string name="script_signed_openflux">Подписан OpenFlux</string>
     <string name="script_third_party">Сторонний автор</string>

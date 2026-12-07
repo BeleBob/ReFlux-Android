@@ -266,6 +266,10 @@
     <string name="e2e_key_optional">End-to-end encryption key (optional)</string>
     <string name="e2e_key_session_hint">Required for Session: the same secret (at least 16 characters) on the phone and the node.</string>
     <string name="e2e_key_optional_hint">Optional: leave it empty to connect without end-to-end encryption (for example, to a plain upstream exit node). If you fill it in, the phone and the VDS need the same secret (at least 16 characters).</string>
+    <string name="e2e_key_ok">The key fits.</string>
+    <string name="e2e_key_short">The key is shorter than 16 characters.</string>
+    <string name="e2e_key_none_classic">No key: the traffic is not encrypted.</string>
+    <string name="e2e_key_needed">The key is required for Session.</string>
     <string name="session_hint">All transports run at once; traffic goes over the highest-priority working one and moves to the next when it fails. The node must run with --negotiate and the same transports (--transports), with the highest-priority document transport\'s link in --url. The encryption key is required.</string>
     <string name="main_priority">Main transport priority (higher wins)</string>
     <string name="extra_transports">ADDITIONAL TRANSPORTS</string>
@@ -274,10 +278,13 @@
     <string name="max_need_token">MAX: enter the Web token</string>
     <string name="cups_need_code">Cups.online: enter the room code from the node</string>
     <string name="cups_bad_code">Cups.online: the room code is a base64 string from the node\'s log</string>
+    <string name="avito_need_code">Avito Code: enter the room code from the node</string>
+    <string name="avito_bad_code">Avito Code: the room code is a base64 string from the node\'s log</string>
     <string name="direct_address">Node address (host:port)</string>
     <string name="boards_link">Yandex Board link</string>
     <string name="mailru_link">Mail.ru document link</string>
     <string name="cups_code">Cups.online room code (base64)</string>
+    <string name="avito_code">Avito Code room code (base64)</string>
     <string name="telemost_link">Telemost meeting link (telemost.yandex.ru/j/…)</string>
     <string name="vyandex_link">Yandex document link (Volga)</string>
     <string name="yandex_link">Yandex document link</string>
@@ -286,6 +293,7 @@
     <string name="boards_detail">Yandex board, experimental</string>
     <string name="mailru_doc">Document in Mail.ru Cloud</string>
     <string name="cups_detail">Live-coding rooms, room code from the node</string>
+    <string name="avito_detail">Code-editor rooms, room code from the node</string>
     <string name="max_detail">MAX call, needs a Web token</string>
     <string name="script_signed_openflux">Signed by OpenFlux</string>
     <string name="script_third_party">Third-party author</string>
