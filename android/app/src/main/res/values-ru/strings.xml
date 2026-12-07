@@ -587,7 +587,7 @@
     <string name="logs_share">Поделиться журналом</string>
     <string name="logs_send">Отправить журнал на сервер</string>
     <string name="logs_send_title">Отправить журнал на сервер?</string>
-    <string name="logs_send_message">Журнал (%1$d строк, %2$s) уйдёт на вашу ноду по зашифрованному каналу туннеля, вместе с версией приложения, моделью телефона и типом сети. Сервер принимает журнал не чаще раза в 2 минуты.</string>
+    <string name="logs_send_message">Журнал (%1$d строк, %2$s) уйдёт на вашу ноду по зашифрованному каналу туннеля, вместе с версией приложения, моделью телефона и типом сети.</string>
     <string name="logs_send_action">Отправить</string>
     <string name="logs_sending">Отправка журнала…</string>
     <string name="logs_sent">Журнал отправлен на сервер (%1$s)</string>
