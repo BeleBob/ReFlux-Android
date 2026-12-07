@@ -203,9 +203,10 @@ public final class OpenFluxProxyService extends Service {
         sessionTransports = sessionExtra == null ? "" : sessionExtra;
         boolean stream = intent != null && intent.getBooleanExtra(OpenFluxTunnelService.EXTRA_STREAM, false);
         streamType = stream ? transportType : "";
-        // MAX takes a token; Cups.online a base64 room code, checked by the core.
+        // MAX takes a token; Cups.online and Avito Code a base64 room code,
+        // checked by the core.
         boolean needsUrl = !"oneme".equals(transportType) && !"cupsonline".equals(transportType)
-                && sessionTransports.isEmpty();
+                && !"avito".equals(transportType) && sessionTransports.isEmpty();
 
         String url = intent == null ? null : intent.getStringExtra(EXTRA_DOCUMENT_URL);
         if (needsUrl && (url == null || !url.startsWith("https://"))) {
