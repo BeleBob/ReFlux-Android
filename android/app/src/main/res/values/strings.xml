@@ -585,7 +585,7 @@
     <string name="logs_share">Share the log</string>
     <string name="logs_send">Send the log to the server</string>
     <string name="logs_send_title">Send the log to the server?</string>
-    <string name="logs_send_message">The log (%1$d lines, %2$s) goes to your node over the tunnel\'s encrypted channel, with the app version, the phone model and the network type. The server takes a log at most once every 2 minutes.</string>
+    <string name="logs_send_message">The log (%1$d lines, %2$s) goes to your node over the tunnel\'s encrypted channel, with the app version, the phone model and the network type.</string>
     <string name="logs_send_action">Send</string>
     <string name="logs_sending">Sending the log…</string>
     <string name="logs_sent">The log was sent to the server (%1$s)</string>
