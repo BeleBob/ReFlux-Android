@@ -1,12 +1,9 @@
 package io.openflux.app;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -22,21 +19,19 @@ import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.util.List;
 import java.security.cert.Certificate;
+import java.util.List;
 
 /**
- * The school network screen: the proxy and the certificate roots a filtered
+ * The filtered network screen: the proxy and the certificate roots such a
  * network needs, applied when a connection starts (see SchoolNetwork).
  */
 public final class SchoolActivity extends Activity {
     private static final int CERT_REQUEST = 4101;
-    private static final int WIFI_PERMISSION_REQUEST = 4102;
 
     private FlowStyle ui;
-    private TextView ssidNow, statusText, importedText, permissionText;
-    private EditText ssidInput, proxyInput;
-    private boolean building;
+    private TextView networkNow, rememberedText, statusText, importedText;
+    private EditText proxyInput;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -80,31 +75,30 @@ public final class SchoolActivity extends Activity {
 
         Switch onlyListed = switchRow(page, getString(R.string.school_only_listed));
         onlyListed.setChecked(SchoolNetwork.onlyListed(this));
-
-        ssidInput = input(getString(R.string.school_ssids_hint), SchoolNetwork.ssidList(this));
-        ssidInput.setOnFocusChangeListener((view, focused) -> {
-            if (!focused) {
-                SchoolNetwork.setSsidList(this, ssidInput.getText().toString());
-                applyNow(false);
-                refresh();
-            }
-        });
-        page.addView(ssidInput, fieldParams());
-
         onlyListed.setOnCheckedChangeListener((button, checked) -> {
             SchoolNetwork.setOnlyListed(this, checked);
-            ssidInput.setVisibility(checked ? View.VISIBLE : View.GONE);
             applyNow(false);
             refresh();
         });
-        ssidInput.setVisibility(onlyListed.isChecked() ? View.VISIBLE : View.GONE);
 
-        ssidNow = paragraph("");
-        page.addView(ssidNow);
-        permissionText = paragraph("");
-        page.addView(permissionText);
-        Button grant = secondaryButton(getString(R.string.school_grant_wifi), view -> requestWifiPermission());
-        page.addView(grant, buttonParams());
+        networkNow = paragraph("");
+        page.addView(networkNow);
+        page.addView(secondaryButton(getString(R.string.school_remember), view -> {
+            if (SchoolNetwork.currentNetworkKey(this).isEmpty()) {
+                Toast.makeText(this, getString(R.string.school_network_none), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            SchoolNetwork.rememberCurrentNetwork(this);
+            applyNow(false);
+            refresh();
+        }), buttonParams());
+        rememberedText = paragraph("");
+        page.addView(rememberedText);
+        page.addView(secondaryButton(getString(R.string.school_forget), view -> {
+            SchoolNetwork.forgetNetworks(this);
+            applyNow(false);
+            refresh();
+        }), buttonParams());
 
         Switch systemProxy = switchRow(page, getString(R.string.school_proxy_system));
         systemProxy.setChecked(SchoolNetwork.systemProxy(this));
@@ -242,29 +236,23 @@ public final class SchoolActivity extends Activity {
     }
 
     private void refresh() {
-        if (building) return;
-        building = true;
-        try {
-            String ssid = SchoolNetwork.currentSSID(this);
-            ssidNow.setText(ssid.isEmpty()
-                    ? getString(R.string.school_ssid_unknown)
-                    : getString(R.string.school_ssid_now, ssid));
+        String key = SchoolNetwork.currentNetworkKey(this);
+        networkNow.setText(key.isEmpty()
+                ? getString(R.string.school_network_none)
+                : getString(R.string.school_network_now, key));
 
-            boolean needPermission = Build.VERSION.SDK_INT >= 33
-                    && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED;
-            permissionText.setText(needPermission ? getString(R.string.school_wifi_permission_hint) : "");
-            permissionText.setVisibility(needPermission ? View.VISIBLE : View.GONE);
+        int remembered = SchoolNetwork.rememberedList(this).size();
+        List<String> keys = SchoolNetwork.rememberedList(this);
+        rememberedText.setText(getString(R.string.school_networks, remembered)
+                + (keys.isEmpty() ? "" : "\n" + String.join("\n", keys)));
 
-            String imported = SchoolNetwork.importedCA(this);
-            int importedCount = SchoolNetwork.parsePEM(imported.getBytes(java.nio.charset.StandardCharsets.UTF_8)).size();
-            int presetCount = countPEM(SchoolNetwork.presetCA(this));
-            importedText.setText(getString(R.string.school_cert_state, presetCount, importedCount));
+        String imported = SchoolNetwork.importedCA(this);
+        int importedCount = SchoolNetwork.parsePEM(
+                imported.getBytes(java.nio.charset.StandardCharsets.UTF_8)).size();
+        int presetCount = countPEM(SchoolNetwork.presetCA(this));
+        importedText.setText(getString(R.string.school_cert_state, presetCount, importedCount));
 
-            statusText.setText(getString(R.string.school_status,
-                    SchoolNetwork.summary(this)));
-        } finally {
-            building = false;
-        }
+        statusText.setText(getString(R.string.school_status, SchoolNetwork.summary(this)));
     }
 
     private int countPEM(String pem) {
@@ -275,20 +263,6 @@ public final class SchoolActivity extends Activity {
             at += 17;
         }
         return count;
-    }
-
-    private void requestWifiPermission() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(new String[]{Manifest.permission.NEARBY_WIFI_DEVICES}, WIFI_PERMISSION_REQUEST);
-        }
-    }
-
-    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == WIFI_PERMISSION_REQUEST) {
-            applyNow(false);
-            refresh();
-        }
     }
 
     private void applyNow(boolean report) {

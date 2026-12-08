@@ -2409,10 +2409,10 @@ public final class MainActivity extends Activity {
         list.setPadding(0, 0, 0, navClearance());
         list.addView(settingsListRow(R.drawable.ic_swap, getString(R.string.settings_connection),
                 getString(R.string.settings_connection_detail, modeLabel(connectionMode)), SETTINGS_CONNECTION));
-        list.addView(settingsListRow(R.drawable.ic_public, getString(R.string.settings_school),
-                SchoolNetwork.summary(this), SETTINGS_SCHOOL));
         list.addView(settingsListRow(R.drawable.ic_routing, getString(R.string.settings_traffic),
                 getString(R.string.settings_traffic_detail, appFilterSummary()), SETTINGS_TRAFFIC));
+        list.addView(settingsListRow(R.drawable.ic_public, getString(R.string.settings_school),
+                SchoolNetwork.summary(this), SETTINGS_SCHOOL));
         list.addView(settingsListRow(R.drawable.ic_dark_mode, getString(R.string.settings_interface),
                 getString(R.string.settings_interface_detail, themeSummary(), Lang.label(this, Lang.get(this))),
                 SETTINGS_INTERFACE));

@@ -2,16 +2,22 @@ package io.openflux.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.net.wifi.WifiInfo;
-import android.net.wifi.WifiManager;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.util.ArrayList;
@@ -21,22 +27,24 @@ import java.util.Locale;
 import io.openflux.bridge.mobile.Mobile;
 
 /**
- * The school (filtered) network profile: a proxy and extra root certificates
- * for a network that terminates TLS and hands out its own root, such as a
- * school's with a Rostelecom certificate.
+ * The filtered network profile: a proxy and extra root certificates for a
+ * network that terminates TLS and hands out its own root (a school with an
+ * ESPD/Rostelecom certificate).
  *
- * <p>The profile is applied when a connection starts (ConnectionStarter and
- * MainActivity), before the core's carriers are built: the carriers then go
- * through the proxy and trust the roots. The certificate default is every
- * certificate the owner installed in the system's user store (the school's
- * install page puts it there); a file can be added on top. The proxy default
- * is the one the phone's Wi-Fi settings report, and no location permission is
- * needed for it.
+ * <p>The certificate is the app's bundled ESPD root plus a file the owner
+ * imports, and the core uses it for the carriers only. The proxy is the one
+ * the phone's Wi-Fi settings carry or one typed in.
+ *
+ * <p>A network is identified without the SSID and without any location
+ * permission: Android 13+ redacts the SSID unless the app holds the precise
+ * location permission and location is switched on, which the owner does not
+ * want. Instead the profile remembers a network by its Wi-Fi gateway and
+ * prefix (10.0.69.1/24), read from LinkProperties, and applies there.
  */
 final class SchoolNetwork {
     static final String PREF_ENABLED = "school_enabled";
     static final String PREF_ONLY_LISTED = "school_only_listed";
-    static final String PREF_SSIDS = "school_ssids";
+    static final String PREF_NETWORKS = "school_networks";
     static final String PREF_SYSTEM_PROXY = "school_system_proxy";
     // SecureSettings: a proxy may carry a password.
     static final String SECRET_PROXY = "school_proxy";
@@ -69,11 +77,6 @@ final class SchoolNetwork {
         return new SecureSettings(context).getString(SECRET_CA, "");
     }
 
-    /** The Wi-Fi names the profile is limited to, comma-separated. */
-    static String ssidList(Context context) {
-        return prefs(context).getString(PREF_SSIDS, "");
-    }
-
     static void setEnabled(Context context, boolean value) {
         prefs(context).edit().putBoolean(PREF_ENABLED, value).apply();
     }
@@ -86,10 +89,6 @@ final class SchoolNetwork {
         prefs(context).edit().putBoolean(PREF_SYSTEM_PROXY, value).apply();
     }
 
-    static void setSsidList(Context context, String value) {
-        prefs(context).edit().putString(PREF_SSIDS, value.trim()).apply();
-    }
-
     static void setManualProxy(Context context, String value) {
         new SecureSettings(context).putString(SECRET_PROXY, value.trim());
     }
@@ -98,23 +97,84 @@ final class SchoolNetwork {
         new SecureSettings(context).putString(SECRET_CA, value);
     }
 
-    /** The name of the Wi-Fi network now, or "" when it cannot be read. */
-    static String currentSSID(Context context) {
+    /**
+     * The current Wi-Fi network's signature: its gateway (or address) with the
+     * prefix, e.g. "gw=10.0.69.1/24". Read from LinkProperties, so no location
+     * permission and no SSID are involved. "" when the active network is not
+     * Wi-Fi.
+     */
+    static String currentNetworkKey(Context context) {
         try {
-            WifiManager wifi = context.getSystemService(WifiManager.class);
-            if (wifi == null) return "";
-            WifiInfo info = wifi.getConnectionInfo();
-            if (info == null) return "";
-            String ssid = info.getSSID();
-            if (ssid == null) return "";
-            if (ssid.length() >= 2 && ssid.startsWith("\"") && ssid.endsWith("\"")) {
-                ssid = ssid.substring(1, ssid.length() - 1);
+            ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+            if (manager == null) return "";
+            Network wifi = null;
+            for (Network network : manager.getAllNetworks()) {
+                NetworkCapabilities capabilities = manager.getNetworkCapabilities(network);
+                if (capabilities == null) continue;
+                if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue;
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) continue;
+                wifi = network;
+                break;
             }
-            if (ssid.equals("<unknown ssid>") || ssid.equals("0x")) return "";
-            return ssid;
+            if (wifi == null) return "";
+            LinkProperties properties = manager.getLinkProperties(wifi);
+            if (properties == null) return "";
+            String gateway = "";
+            int prefix = -1;
+            for (RouteInfo route : properties.getRoutes()) {
+                if (!route.isDefaultRoute()) continue;
+                InetAddress next = route.getGateway();
+                if (next != null && !next.isAnyLocalAddress()) gateway = next.getHostAddress();
+                if (route.getDestination() != null) prefix = route.getDestination().getPrefixLength();
+                break;
+            }
+            String address = "";
+            for (LinkAddress link : properties.getLinkAddresses()) {
+                InetAddress inet = link.getAddress();
+                if (!(inet instanceof Inet4Address)) continue;
+                address = inet.getHostAddress();
+                prefix = link.getPrefixLength();
+                break;
+            }
+            if (gateway.isEmpty() && address.isEmpty()) return "";
+            StringBuilder key = new StringBuilder(gateway.isEmpty() ? "ip=" : "gw=");
+            key.append(gateway.isEmpty() ? address : gateway);
+            if (prefix >= 0) key.append('/').append(prefix);
+            return key.toString();
         } catch (Throwable ignored) {
             return "";
         }
+    }
+
+    /** The signatures of the networks the owner remembered, one per line. */
+    static String rememberedNetworks(Context context) {
+        return prefs(context).getString(PREF_NETWORKS, "");
+    }
+
+    static List<String> rememberedList(Context context) {
+        List<String> out = new ArrayList<>();
+        for (String line : rememberedNetworks(context).split("\n")) {
+            String key = line.trim();
+            if (!key.isEmpty()) out.add(key);
+        }
+        return out;
+    }
+
+    static void rememberCurrentNetwork(Context context) {
+        String key = currentNetworkKey(context);
+        if (key.isEmpty()) return;
+        List<String> keys = rememberedList(context);
+        if (!keys.contains(key)) keys.add(key);
+        prefs(context).edit().putString(PREF_NETWORKS, String.join("\n", keys)).apply();
+    }
+
+    static void forgetNetworks(Context context) {
+        prefs(context).edit().putString(PREF_NETWORKS, "").apply();
+    }
+
+    /** Whether the current Wi-Fi network carries a proxy in the phone's settings. */
+    static boolean networkHasProxy(Context context) {
+        return !systemProxyAddress(context).isEmpty();
     }
 
     /** The HTTP proxy the phone's Wi-Fi settings report, or "". */
@@ -185,22 +245,17 @@ final class SchoolNetwork {
         return presetCA(context) + importedCA(context);
     }
 
-    static boolean listedSSID(Context context) {
+    /** Whether the current network is one the profile may apply on. */
+    static boolean listedNetwork(Context context) {
         if (!onlyListed(context)) return true;
-        String list = ssidList(context);
-        if (list.trim().isEmpty()) return true;
-        String ssid = currentSSID(context);
-        if (ssid.isEmpty()) return false;
-        for (String item : list.split(",")) {
-            String name = item.trim();
-            if (!name.isEmpty() && name.equalsIgnoreCase(ssid)) return true;
-        }
-        return false;
+        if (networkHasProxy(context)) return true;
+        String key = currentNetworkKey(context);
+        return !key.isEmpty() && rememberedList(context).contains(key);
     }
 
     /** Whether the profile should apply on the network the phone is on now. */
     static boolean appliesNow(Context context) {
-        if (!enabled(context) || !listedSSID(context)) return false;
+        if (!enabled(context) || !listedNetwork(context)) return false;
         return !proxyAddress(context).isEmpty() || !caBundle(context).isEmpty();
     }
 
@@ -209,7 +264,7 @@ final class SchoolNetwork {
      * refused; call before the core's Start*.
      */
     static String apply(Context context) {
-        if (!enabled(context) || !listedSSID(context)) {
+        if (!enabled(context) || !listedNetwork(context)) {
             Mobile.clearOutboundProxy();
             return "";
         }
@@ -220,9 +275,9 @@ final class SchoolNetwork {
     static String summary(Context context) {
         if (!enabled(context)) return context.getString(R.string.school_summary_off);
         StringBuilder out = new StringBuilder(context.getString(R.string.school_summary_on));
-        if (onlyListed(context) && !ssidList(context).trim().isEmpty()) {
-            out.append(" · ").append(context.getString(R.string.school_summary_wifi,
-                    ssidList(context).split(",").length));
+        if (onlyListed(context)) {
+            out.append(" · ").append(context.getString(R.string.school_summary_networks,
+                    rememberedList(context).size()));
         }
         String proxy = proxyAddress(context);
         out.append(proxy.isEmpty()
