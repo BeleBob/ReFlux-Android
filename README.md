@@ -146,6 +146,10 @@ git -C core fetch origin && git -C core checkout origin/main
 git add core && git commit -m "core: update to ReFlux <commit>"
 ```
 
+Номер выпуска — `MAJOR.MINOR.PATCH`, каждая часть одна цифра 0–9 (правило и
+переход с `1.12.0`: [docs/ru/RELEASES.md](docs/ru/RELEASES.md), проверить
+номер и заметки — `scripts/version.sh check`).
+
 Релиз собирается тегом `vX.Y.Z`: GitHub Actions подписывает APK и публикует
 их вместе с `SHA256SUMS`.
 
