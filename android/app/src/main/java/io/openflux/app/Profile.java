@@ -65,6 +65,10 @@ final class Profile {
     String boardUp = "";
     long configEpoch;
     long configSeq;
+    // What the last board record said about the access: "active", "paused"
+    // or "expired", and when it ends (unix seconds, 0 when it does not).
+    String accessState = "";
+    long accessExpiresAt;
 
     // Whether the profile can read its board.
     boolean hasBoard() {
@@ -155,6 +159,8 @@ final class Profile {
             o.put("configEpoch", configEpoch);
             o.put("configSeq", configSeq);
             if (!boardUp.isEmpty()) o.put("boardUp", boardUp);
+            o.put("accessState", accessState);
+            o.put("accessExpiresAt", accessExpiresAt);
         }
         JSONArray extras = new JSONArray();
         for (Transport t : extraTransports) {
@@ -195,6 +201,8 @@ final class Profile {
         p.configEpoch = o.optLong("configEpoch", 0);
         p.configSeq = o.optLong("configSeq", 0);
         p.boardUp = o.optString("boardUp", "");
+        p.accessState = o.optString("accessState", "");
+        p.accessExpiresAt = o.optLong("accessExpiresAt", 0);
         JSONArray extras = o.optJSONArray("extraTransports");
         for (int i = 0; extras != null && i < extras.length(); i++) {
             JSONObject e = extras.optJSONObject(i);
@@ -375,6 +383,11 @@ final class Profile {
         c.put("transports", payload.optJSONArray("transports"));
         Profile p = fromShare(c);
         p.boardUp = payload.optString("board_up", "");
+        JSONObject access = payload.optJSONObject("access");
+        if (access != null) {
+            p.accessState = access.optString("state", "");
+            p.accessExpiresAt = access.optLong("expires_at", 0);
+        }
         return p;
     }
 
@@ -383,6 +396,8 @@ final class Profile {
     void takeBoard(Profile record, long epoch, long seq) {
         takeConnection(record);
         if (!record.boardUp.isEmpty()) boardUp = record.boardUp;
+        accessState = record.accessState;
+        accessExpiresAt = record.accessExpiresAt;
         configEpoch = epoch;
         configSeq = seq;
         configVersion = 0;

@@ -2049,6 +2049,21 @@ public final class MainActivity extends Activity {
         scroll.smoothScrollTo(0, Math.max(0, top - Math.max(0, (visible - target.getHeight()) / 2)));
     }
 
+    // What the last board record said about the access, in the person's words.
+    private String channelAccessText(Profile p) {
+        String state;
+        switch (p.accessState) {
+            case "paused": state = getString(R.string.channel_state_paused); break;
+            case "expired": state = getString(R.string.channel_state_expired); break;
+            case "active": state = getString(R.string.channel_state_active); break;
+            default: state = getString(R.string.channel_state_unknown); break;
+        }
+        if (p.accessExpiresAt <= 0) return getString(R.string.channel_access, state);
+        String until = new java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US)
+                .format(new java.util.Date(p.accessExpiresAt * 1000L));
+        return getString(R.string.channel_access_until, state, until);
+    }
+
     private String proxyAccessSummary() {
         if (!proxyLanAccess) return getString(R.string.proxy_this_device);
         String localIp = getLocalIpAddress();
@@ -2635,6 +2650,40 @@ public final class MainActivity extends Activity {
         });
         section.addView(extraChannelsRow, matchWrap());
         section.addView(fieldHint(getString(R.string.extra_hint)));
+
+        // The channel's board: what the server last said about the access and
+        // the config, and a way to ask now instead of waiting for a connection.
+        sectionLabel(section, getString(R.string.channel_label), false);
+        Profile channelProfile = selectedProfile();
+        if (channelProfile == null || !channelProfile.hasBoard()) {
+            section.addView(fieldHint(getString(R.string.channel_no_board)));
+        } else {
+            TextView access = text(channelAccessText(channelProfile), 13, text, false);
+            section.addView(access, matchWrap());
+            TextView version = fieldHint(getString(R.string.channel_version,
+                    channelProfile.configEpoch, channelProfile.configSeq));
+            LinearLayout.LayoutParams versionParams = matchWrap();
+            versionParams.topMargin = dp(4);
+            section.addView(version, versionParams);
+            Button checkBoard = new Button(this);
+            checkBoard.setText(getString(R.string.channel_check));
+            checkBoard.setAllCaps(false);
+            checkBoard.setTextColor(accent);
+            checkBoard.setTextSize(13);
+            checkBoard.setStateListAnimator(null);
+            checkBoard.setBackground(ripple(Color.TRANSPARENT, 9));
+            checkBoard.setOnClickListener(v -> {
+                bounce(v);
+                new Thread(() -> {
+                    BoardSync.Result result = BoardSync.sync(this);
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, result.text, Toast.LENGTH_LONG).show();
+                        if (result.applied) showPage(PAGE_SETTINGS);
+                    });
+                }, "board-check").start();
+            });
+            section.addView(checkBoard, new LinearLayout.LayoutParams(-1, dp(44)));
+        }
 
         sectionLabel(section, getString(R.string.reliability), false);
 

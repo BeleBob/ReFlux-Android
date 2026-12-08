@@ -678,33 +678,20 @@ public final class OpenFluxTunnelService extends VpnService {
     }
 
     private void applyBoardRecord(Profile profile) throws Exception {
-        String record = Mobile.checkBoard(profile.board, profile.channelID, profile.serverKey,
-                new org.json.JSONArray().put(profile.encryptionSecret).toString(),
-                profile.configEpoch, profile.configSeq, 15);
-        if (record == null || record.isEmpty()) return;
-        JSONObject r = new JSONObject(record);
-        long epoch = r.optLong("epoch", 0);
-        long seq = r.optLong("seq", 0);
-        if (epoch < profile.configEpoch || (epoch == profile.configEpoch && seq <= profile.configSeq)) return;
-        Profile recorded = Profile.fromBoard(r.getJSONObject("payload"));
+        BoardSync.Result result = BoardSync.sync(this);
+        if (!result.applied) return;
         ProfileStore store = new ProfileStore(new SecureSettings(this));
         List<Profile> profiles = store.load();
+        long selected = store.getSelectedId();
+        Intent started = lastStart;
         for (Profile p : profiles) {
-            if (p.id != profile.id) continue;
-            boolean same = p.sameConnection(recorded);
-            p.takeBoard(recorded, epoch, seq);
-            store.save(profiles);
-            ProfileStore.markChanged(this);
-            LogBuffer.add("[ANDROID] " + getString(R.string.log_board_applied, epoch, seq));
-            Intent started = lastStart;
-            if (!same && started != null) {
-                Intent next = new Intent(started);
-                p.putConnectionExtras(next, new ScriptStore(this));
-                notificationHandler.post(() -> {
-                    restartWith(next);
-                    lastError = getString(R.string.tunnel_board_applied);
-                });
-            }
+            if (p.id != selected || started == null) continue;
+            Intent next = new Intent(started);
+            p.putConnectionExtras(next, new ScriptStore(this));
+            notificationHandler.post(() -> {
+                restartWith(next);
+                lastError = getString(R.string.tunnel_board_applied);
+            });
             return;
         }
     }
