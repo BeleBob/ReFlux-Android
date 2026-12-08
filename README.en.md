@@ -67,6 +67,10 @@ App (VPN or SOCKS5) -> Mail.ru / Yandex document -> ReFlux node -> the server's 
 - **An event log** with search, an errors filter, copying and sharing as a
   file; lines are written to a file on the phone at once, so the log survives
   the app being frozen or killed by the system.
+- **School network.** A profile for a filtered network: the carriers go
+  through a proxy (from the phone's Wi-Fi settings or set by hand) and trust
+  the roots installed in the system, e.g. at a school with a Rostelecom
+  certificate. Switched on by hand and by a Wi-Fi list.
 - **Transports**: Mail.ru Docs (the main one for ReFlux servers), Yandex Docs
   and Volga, Cups.online, Avito Code, Yandex Telemost.
 
