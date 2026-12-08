@@ -147,6 +147,10 @@ git -C core fetch origin && git -C core checkout origin/main
 git add core && git commit -m "core: update to ReFlux <commit>"
 ```
 
+The release number is `MAJOR.MINOR.PATCH` with a single digit per part, 0-9
+(the rule and the move off `1.12.0`: [docs/en/RELEASES.md](docs/en/RELEASES.md);
+`scripts/version.sh check` verifies the number and its notes).
+
 A `vX.Y.Z` tag makes a release: GitHub Actions signs the APKs and publishes
 them with `SHA256SUMS`.
 
