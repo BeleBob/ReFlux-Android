@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    # MAJOR.MINOR.PATCH with single digits (docs/*/RELEASES.md): refuses a
+    # two-digit part such as 1.12.0, a missing release-notes file, and a
+    # version that is not newer than the newest tag.
+    name: Version rule
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the version, its notes and the tag name
+        run: scripts/version.sh check
+
   core:
     # The core is the upstream repository (the core/ submodule); its own CI
     # runs the tests. Here we only check it builds for every platform.

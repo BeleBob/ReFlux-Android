@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+          fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Set Android version for a repaired release
@@ -53,6 +54,10 @@ jobs:
               raise SystemExit("Could not set exactly one versionCode and versionName")
           path.write_text(source)
           PY
+
+      - name: Check the version rule
+        # After the repair step above, so a repaired tag is checked as it is.
+        run: scripts/version.sh check "$RELEASE_TAG"
 
       - uses: actions/setup-go@v5
         with:
