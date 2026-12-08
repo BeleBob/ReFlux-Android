@@ -53,6 +53,9 @@ final class LogBuffer {
     private static final ArrayDeque<Entry> important = new ArrayDeque<>();
     private static long nextSeq;
     private static boolean lastNoisy;
+    // While the previous run's lines are read back they are already in the
+    // file: appending them again would double every restored line.
+    private static boolean restoring;
 
     // The core's per-packet tags; everything else - connections, carriers,
     // the stripe figures, errors, the app's own lines - is kept.
@@ -72,9 +75,22 @@ final class LogBuffer {
      * which costs the phone time; it is for finding faults.
      */
     static void applyCoreLevel(android.content.Context context) {
+        // The log outlives the process: open its file before the first line.
+        LogStore.init(context);
         boolean verbose = context.getSharedPreferences(MainActivity.SETTINGS_PREFS_NAME, android.content.Context.MODE_PRIVATE)
                 .getBoolean(KEY_VERBOSE, false);
         Mobile.setDebugLevel(verbose ? 2 : 0);
+    }
+
+    // A line of a previous run, read back from the file at start: kept in the
+    // buffer like any other, but not written to the file again.
+    static synchronized void restore(long at, String text) {
+        restoring = true;
+        try {
+            add(at, text);
+        } finally {
+            restoring = false;
+        }
     }
 
     // Between the core's records (Mobile.readTimedLogs): ASCII RS.
@@ -117,6 +133,7 @@ final class LogBuffer {
             // under its packet), so it is kept or dropped with it.
             lastNoisy = continuation ? lastNoisy : noisy(tag);
             if (!lastNoisy) important.addLast(e);
+            if (!restoring) LogStore.append(now, line);
             first = false;
         }
         while (entries.size() > MAX) entries.removeFirst();
@@ -151,6 +168,7 @@ final class LogBuffer {
     static synchronized void clear() {
         entries.clear();
         important.clear();
+        LogStore.clear();
     }
 
     static String time(Entry e) {
