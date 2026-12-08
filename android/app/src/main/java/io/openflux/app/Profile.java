@@ -54,6 +54,31 @@ final class Profile {
     // mail.ru account): the other carriers connect alone. Not part of the
     // connection, so a new configuration from the server keeps it.
     boolean noMailru;
+    // The channel's board (an invite brought them): the server leaves the
+    // config there, and the app reads it without a Session when the tunnel
+    // will not come up. serverKey is the server's ed25519 public key.
+    String board = "";
+    String channelID = "";
+    String serverKey = "";
+    // boardUp is the second board the device writes its reports to: help
+    // reaches the server without a Session.
+    String boardUp = "";
+    long configEpoch;
+    long configSeq;
+    // What the last board record said about the access: "active", "paused"
+    // or "expired", and when it ends (unix seconds, 0 when it does not).
+    String accessState = "";
+    long accessExpiresAt;
+
+    // Whether the profile can read its board.
+    boolean hasBoard() {
+        return !board.isEmpty() && !channelID.isEmpty() && !serverKey.isEmpty();
+    }
+
+    // Whether the profile can leave a report on its up board.
+    boolean hasBoardUp() {
+        return !boardUp.isEmpty() && !channelID.isEmpty() && !encryptionSecret.isEmpty();
+    }
 
     // Whether a carrier of the profile is a mail.ru document, which needs
     // the person's mail.ru sign-in (MailruLogin).
@@ -127,6 +152,16 @@ final class Profile {
         o.put("settings", settings);
         o.put("configVersion", configVersion);
         o.put("noMailru", noMailru);
+        if (!board.isEmpty()) {
+            o.put("board", board);
+            o.put("channelID", channelID);
+            o.put("serverKey", serverKey);
+            o.put("configEpoch", configEpoch);
+            o.put("configSeq", configSeq);
+            if (!boardUp.isEmpty()) o.put("boardUp", boardUp);
+            o.put("accessState", accessState);
+            o.put("accessExpiresAt", accessExpiresAt);
+        }
         JSONArray extras = new JSONArray();
         for (Transport t : extraTransports) {
             extras.put(new JSONObject()
@@ -160,6 +195,14 @@ final class Profile {
         p.settings = copyOf(o.optJSONObject("settings"));
         p.configVersion = o.optLong("configVersion", 0);
         p.noMailru = o.optBoolean("noMailru", false);
+        p.board = o.optString("board", "");
+        p.channelID = o.optString("channelID", "");
+        p.serverKey = o.optString("serverKey", "");
+        p.configEpoch = o.optLong("configEpoch", 0);
+        p.configSeq = o.optLong("configSeq", 0);
+        p.boardUp = o.optString("boardUp", "");
+        p.accessState = o.optString("accessState", "");
+        p.accessExpiresAt = o.optLong("accessExpiresAt", 0);
         JSONArray extras = o.optJSONArray("extraTransports");
         for (int i = 0; extras != null && i < extras.length(); i++) {
             JSONObject e = extras.optJSONObject(i);
@@ -326,6 +369,38 @@ final class Profile {
             p.extraTransports.add(x);
         }
         return p;
+    }
+
+    // A profile from a board record's payload: the same fields a share.Config
+    // carries, plus the key, which sits under "key" there.
+    static Profile fromBoard(JSONObject payload) throws JSONException {
+        JSONObject c = new JSONObject();
+        c.put("name", payload.optString("name", ""));
+        c.put("negotiate", true);
+        c.put("context", payload.optString("context", ""));
+        JSONObject key = payload.optJSONObject("key");
+        c.put("secret", key == null ? "" : key.optString("secret", ""));
+        c.put("transports", payload.optJSONArray("transports"));
+        Profile p = fromShare(c);
+        p.boardUp = payload.optString("board_up", "");
+        JSONObject access = payload.optJSONObject("access");
+        if (access != null) {
+            p.accessState = access.optString("state", "");
+            p.accessExpiresAt = access.optLong("expires_at", 0);
+        }
+        return p;
+    }
+
+    // Takes a board record into the profile: its transports and key, and the
+    // version it came with.
+    void takeBoard(Profile record, long epoch, long seq) {
+        takeConnection(record);
+        if (!record.boardUp.isEmpty()) boardUp = record.boardUp;
+        accessState = record.accessState;
+        accessExpiresAt = record.accessExpiresAt;
+        configEpoch = epoch;
+        configSeq = seq;
+        configVersion = 0;
     }
 
     private static String shareValue(JSONObject t) {

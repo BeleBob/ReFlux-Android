@@ -431,6 +431,75 @@ public final class MainActivity extends Activity {
         intent.setAction(Intent.ACTION_MAIN);
     }
 
+    // An invite: the board, the channel and the server's key, plus the
+    // channel's secret. The board's record carries the transports, so the
+    // profile is built from it - read in the background, since it is the
+    // network, not the tunnel.
+    private void importInviteLink(String link) {
+        JSONObject inv;
+        try {
+            inv = new JSONObject(Mobile.parseInviteLink(link));
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.invite_bad, String.valueOf(e.getMessage())), Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String board = inv.optString("h", "");
+        final String channel = inv.optString("c", "");
+        final String publicKey = inv.optString("p", "");
+        final String secret = inv.optString("s", "");
+        final String suggested = inv.optString("n", "");
+        final String invUp = inv.optString("u", "");
+        Toast.makeText(this, getString(R.string.invite_reading), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            Profile built = null;
+            String problem = null;
+            try {
+                String record = Mobile.checkBoard(board, channel, publicKey,
+                        new org.json.JSONArray().put(secret).toString(), 0, 0, 20);
+                if (record == null || record.isEmpty()) {
+                    problem = getString(R.string.invite_no_record);
+                } else {
+                    JSONObject r = new JSONObject(record);
+                    built = Profile.fromBoard(r.getJSONObject("payload"));
+                    built.board = board;
+                    built.channelID = channel;
+                    built.serverKey = publicKey;
+                    built.boardUp = invUp;
+                    built.configEpoch = r.optLong("epoch", 0);
+                    built.configSeq = r.optLong("seq", 0);
+                    if (!suggested.isEmpty()) built.name = suggested;
+                    built.id = System.currentTimeMillis();
+                }
+            } catch (Exception e) {
+                problem = String.valueOf(e.getMessage());
+            }
+            final Profile p = built;
+            final String error = problem;
+            runOnUiThread(() -> {
+                if (p == null) {
+                    Toast.makeText(this, getString(R.string.invite_unreachable, error), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new AlertDialog.Builder(this, darkMode
+                        ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle(getString(R.string.profile_add_question))
+                        .setMessage(p.name + "\n" + profileTransportSummary(p) + "\n\n"
+                                + getString(R.string.qr_trust_key))
+                        .setPositiveButton(getString(R.string.add), (dialog, which) -> {
+                            profiles.add(p);
+                            profileStore.save(profiles);
+                            if (isConnectionRunning()) showPage(PAGE_PROFILES);
+                            else selectProfile(p.id);
+                            appendLog(getString(R.string.log_profile_added_qr, p.name));
+                            Toast.makeText(this, getString(R.string.profile_added), Toast.LENGTH_SHORT).show();
+                        })
+                        .setNegativeButton(getString(R.string.cancel), null)
+                        .show();
+            });
+        }, "read-invite").start();
+    }
+
     private void scanShareQr() {
         new IntentIntegrator(this)
                 .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
@@ -498,6 +567,10 @@ public final class MainActivity extends Activity {
     // Turns an openflux:// link into a profile after the user confirms: the
     // link carries the exit's key, so nothing is saved silently.
     private void importShareLink(String link) {
+        if (Mobile.isInviteLink(link)) {
+            importInviteLink(link);
+            return;
+        }
         Profile p;
         try {
             JSONObject read = new JSONObject(Mobile.readShareLink(Links.toCore(link)));
@@ -1976,6 +2049,21 @@ public final class MainActivity extends Activity {
         scroll.smoothScrollTo(0, Math.max(0, top - Math.max(0, (visible - target.getHeight()) / 2)));
     }
 
+    // What the last board record said about the access, in the person's words.
+    private String channelAccessText(Profile p) {
+        String state;
+        switch (p.accessState) {
+            case "paused": state = getString(R.string.channel_state_paused); break;
+            case "expired": state = getString(R.string.channel_state_expired); break;
+            case "active": state = getString(R.string.channel_state_active); break;
+            default: state = getString(R.string.channel_state_unknown); break;
+        }
+        if (p.accessExpiresAt <= 0) return getString(R.string.channel_access, state);
+        String until = new java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US)
+                .format(new java.util.Date(p.accessExpiresAt * 1000L));
+        return getString(R.string.channel_access_until, state, until);
+    }
+
     private String proxyAccessSummary() {
         if (!proxyLanAccess) return getString(R.string.proxy_this_device);
         String localIp = getLocalIpAddress();
@@ -2562,6 +2650,40 @@ public final class MainActivity extends Activity {
         });
         section.addView(extraChannelsRow, matchWrap());
         section.addView(fieldHint(getString(R.string.extra_hint)));
+
+        // The channel's board: what the server last said about the access and
+        // the config, and a way to ask now instead of waiting for a connection.
+        sectionLabel(section, getString(R.string.channel_label), false);
+        Profile channelProfile = selectedProfile();
+        if (channelProfile == null || !channelProfile.hasBoard()) {
+            section.addView(fieldHint(getString(R.string.channel_no_board)));
+        } else {
+            TextView access = text(channelAccessText(channelProfile), 13, text, false);
+            section.addView(access, matchWrap());
+            TextView version = fieldHint(getString(R.string.channel_version,
+                    channelProfile.configEpoch, channelProfile.configSeq));
+            LinearLayout.LayoutParams versionParams = matchWrap();
+            versionParams.topMargin = dp(4);
+            section.addView(version, versionParams);
+            Button checkBoard = new Button(this);
+            checkBoard.setText(getString(R.string.channel_check));
+            checkBoard.setAllCaps(false);
+            checkBoard.setTextColor(accent);
+            checkBoard.setTextSize(13);
+            checkBoard.setStateListAnimator(null);
+            checkBoard.setBackground(ripple(Color.TRANSPARENT, 9));
+            checkBoard.setOnClickListener(v -> {
+                bounce(v);
+                new Thread(() -> {
+                    BoardSync.Result result = BoardSync.sync(this);
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, result.text, Toast.LENGTH_LONG).show();
+                        if (result.applied) showPage(PAGE_SETTINGS);
+                    });
+                }, "board-check").start();
+            });
+            section.addView(checkBoard, new LinearLayout.LayoutParams(-1, dp(44)));
+        }
 
         sectionLabel(section, getString(R.string.reliability), false);
 
@@ -5824,6 +5946,15 @@ public final class MainActivity extends Activity {
     private void confirmSendLogs() {
         if (sendingLogs) return;
         if (isExitMode() || !isConnectionRunning()) {
+            Profile boardProfile = selectedProfile();
+            if (!isExitMode() && boardProfile != null && boardProfile.hasBoardUp()) {
+                StringBuilder text = new StringBuilder(logReportHeader());
+                List<LogBuffer.Entry> tail = LogBuffer.report();
+                int from = Math.max(0, tail.size() - 300);
+                for (int i = from; i < tail.size(); i++) text.append(LogBuffer.fullLine(tail.get(i))).append('\n');
+                sendBoardReport(text.toString());
+                return;
+            }
             Toast.makeText(this, getString(R.string.logs_send_offline), Toast.LENGTH_LONG).show();
             return;
         }
@@ -5842,6 +5973,31 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(R.string.logs_send_action, (d, w) -> sendLogs(report))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    // Leaves the log on the channel's up board: the server reads it without
+    // a Session, which is the whole point when the tunnel will not come up.
+    private void sendBoardReport(String report) {
+        Profile p = selectedProfile();
+        if (p == null || !p.hasBoardUp()) return;
+        String kind = "help";
+        String note = report.length() > 6000 ? report.substring(report.length() - 6000) : report;
+        new Thread(() -> {
+            String answer = null;
+            try {
+                answer = Mobile.sendBoardReport(p.boardUp, p.channelID,
+                        new org.json.JSONArray().put(p.encryptionSecret).toString(),
+                        kind, note, (int) p.configEpoch, p.configSeq, 20);
+            } catch (Exception e) {
+                answer = String.valueOf(e.getMessage());
+            }
+            String result = answer;
+            runOnUiThread(() -> Toast.makeText(this,
+                    getString(result != null && !result.isEmpty() && !result.equals("null")
+                            ? R.string.logs_sent_to_board : R.string.logs_board_failed,
+                            result == null ? "" : result),
+                    Toast.LENGTH_LONG).show());
+        }, "board-report").start();
     }
 
     private void sendLogs(String report) {

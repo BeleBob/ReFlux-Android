@@ -207,6 +207,9 @@ public final class OpenFluxTunnelService extends VpnService {
                     // each time it does not help. A check the person is
                     // solving needs the session it arrived on: restarting now
                     // would throw it away, and the count starts afresh after it.
+                    // The board is the out-of-band path: read it while the
+                    // tunnel cannot carry anything (once a minute).
+                    if (active) checkBoard();
                     if (active && (awaitingCaptcha.get() || checkPending())) {
                         sessionDownSinceMs = 0L;
                     } else if (active) {
@@ -642,6 +645,57 @@ public final class OpenFluxTunnelService extends VpnService {
     // differently (a dead document replaced on the server, a backup added)
     // the tunnel comes up again with it: the offer came over a document that
     // still works, so nobody has to send the person a new link.
+    // The channel's board: the server leaves its config there, so while the
+    // tunnel will not come up the app can still learn that the documents
+    // moved, the key rotated or the access ended (docs/reflux/BULLETIN.md).
+    // Read at most once a minute, and only when disconnected.
+    private static final long BOARD_CHECK_EVERY_MS = 60_000;
+    private volatile long boardCheckedAt;
+    private final java.util.concurrent.atomic.AtomicBoolean checkingBoard = new java.util.concurrent.atomic.AtomicBoolean();
+
+    private void checkBoard() {
+        if (!running || !active || checkingBoard.get()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (boardCheckedAt != 0 && now - boardCheckedAt < BOARD_CHECK_EVERY_MS) return;
+        ProfileStore store = new ProfileStore(new SecureSettings(this));
+        List<Profile> profiles = store.load();
+        long selected = store.getSelectedId();
+        Profile profile = null;
+        for (Profile p : profiles) if (p.id == selected) profile = p;
+        if (profile == null || !profile.hasBoard() || profile.encryptionSecret.isEmpty()) return;
+        boardCheckedAt = now;
+        if (!checkingBoard.compareAndSet(false, true)) return;
+        final Profile p = profile;
+        workers.execute(() -> {
+            try {
+                applyBoardRecord(p);
+            } catch (Exception e) {
+                LogBuffer.add("[ANDROID] " + getString(R.string.log_board_failed, String.valueOf(e.getMessage())));
+            } finally {
+                checkingBoard.set(false);
+            }
+        });
+    }
+
+    private void applyBoardRecord(Profile profile) throws Exception {
+        BoardSync.Result result = BoardSync.sync(this);
+        if (!result.applied) return;
+        ProfileStore store = new ProfileStore(new SecureSettings(this));
+        List<Profile> profiles = store.load();
+        long selected = store.getSelectedId();
+        Intent started = lastStart;
+        for (Profile p : profiles) {
+            if (p.id != selected || started == null) continue;
+            Intent next = new Intent(started);
+            p.putConnectionExtras(next, new ScriptStore(this));
+            notificationHandler.post(() -> {
+                restartWith(next);
+                lastError = getString(R.string.tunnel_board_applied);
+            });
+            return;
+        }
+    }
+
     private void checkConfigOffer() {
         String offer = Mobile.pendingConfigOffer();
         if (offer == null || offer.isEmpty() || !applyingOffer.compareAndSet(false, true)) return;
