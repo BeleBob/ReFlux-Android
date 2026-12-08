@@ -698,16 +698,11 @@
     <string name="test_site_unavailable">Сайты проверяются только в режиме Session</string>
     <string name="test_all_ok">Всё работает</string>
     <string name="test_problems">Есть неполадки, подробности ниже</string>
-    <string name="settings_school">Школьная сеть</string>
+    <string name="settings_school">Сеть с фильтром</string>
     <string name="school_back">Назад</string>
-    <string name="school_intro">В фильтрующей сети нужен прокси и её собственный корневой сертификат. Сертификат Ростелекома (из ЕСПД) встроен в приложение и передаётся ядру только для носителей: остальной трафик приложения ему не доверяет, а содержимое туннеля остаётся шифрованным — сеть видит только соединения носителей.</string>
-    <string name="school_enable">Включить для фильтрующей сети</string>
-    <string name="school_only_listed">Только на перечисленных Wi-Fi</string>
-    <string name="school_ssids_hint">Имена Wi-Fi через запятую</string>
-    <string name="school_ssid_now">Сейчас: %1$s</string>
-    <string name="school_ssid_unknown">Имя Wi-Fi здесь недоступно: на Android 12 и старше для него нужно разрешение на местоположение.</string>
-    <string name="school_wifi_permission_hint">На Android 13 и новее, чтобы читать имя сети, нужно разрешение на ближайшие Wi-Fi; местоположение оно не запрашивает.</string>
-    <string name="school_grant_wifi">Разрешить читать имя Wi-Fi</string>
+    <string name="school_intro">Для сети, которая фильтрует трафик: свой прокси и корневой сертификат (например, в школе — сертификат Ростелекома из ЕСПД). Сертификат встроен и передаётся ядру только для носителей туннеля; остальной трафик приложения ему не доверяет. Сеть узнаётся по шлюзу и маске Wi-Fi — без имени сети и без разрешения на местоположение.</string>
+    <string name="school_enable">Включить для сети с фильтром</string>
+    <string name="school_only_listed">Только на запомненных сетях или там, где есть прокси</string>
     <string name="school_proxy_system">Брать прокси из настроек Wi-Fi телефона</string>
     <string name="school_proxy_hint">http://user:pass@host:port</string>
     <string name="school_certificates">Сертификаты</string>
@@ -721,7 +716,12 @@
     <string name="school_refused">Ядро отказалось от профиля: %1$s</string>
     <string name="school_summary_off">Выкл</string>
     <string name="school_summary_on">Вкл</string>
-    <string name="school_summary_wifi">%1$d Wi-Fi</string>
     <string name="school_summary_no_proxy">без прокси</string>
     <string name="school_summary_proxy">прокси %1$s</string>
+    <string name="school_network_now">Сеть сейчас: %1$s</string>
+    <string name="school_network_none">Сеть Wi-Fi не определена</string>
+    <string name="school_remember">Запомнить эту сеть</string>
+    <string name="school_forget">Забыть запомненные сети</string>
+    <string name="school_networks">Запомнено сетей: %1$d</string>
+    <string name="school_summary_networks">сетей: %1$d</string>
 </resources>

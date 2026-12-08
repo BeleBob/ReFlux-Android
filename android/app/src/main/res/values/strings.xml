@@ -698,16 +698,11 @@
     <string name="test_site_unavailable">Sites can be checked only in the Session mode</string>
     <string name="test_all_ok">Everything works</string>
     <string name="test_problems">Something is wrong, see below</string>
-    <string name="settings_school">School network</string>
+    <string name="settings_school">Filtered network</string>
     <string name="school_back">Back</string>
-    <string name="school_intro">A filtered network needs a proxy and its own root certificate. The app carries Rostelecom\'s root (the ESPD certificate) and gives it to the core for the carriers only: nothing else in the app trusts it, and the tunnel\'s content stays encrypted — the network sees only the carriers\' connections.</string>
+    <string name="school_intro">For a network that filters traffic: its own proxy and root certificate (a school with the Rostelecom ESPD certificate). The certificate is bundled and given to the core for the tunnel\'s carriers only; nothing else in the app trusts it. The network is recognised by its Wi-Fi gateway and mask, with no network name and no location permission.</string>
     <string name="school_enable">Turn on for a filtered network</string>
-    <string name="school_only_listed">Only on these Wi-Fi networks</string>
-    <string name="school_ssids_hint">Wi-Fi names, comma-separated</string>
-    <string name="school_ssid_now">Now: %1$s</string>
-    <string name="school_ssid_unknown">The Wi-Fi name is not available here: Android 12 and older need location permission for it.</string>
-    <string name="school_wifi_permission_hint">Android 13 and newer need the nearby Wi-Fi permission to read the network name; it does not ask for your location.</string>
-    <string name="school_grant_wifi">Allow reading the Wi-Fi name</string>
+    <string name="school_only_listed">Only on remembered networks or where a proxy is set</string>
     <string name="school_proxy_system">Use the proxy from the phone\'s Wi-Fi settings</string>
     <string name="school_proxy_hint">http://user:pass@host:port</string>
     <string name="school_certificates">Certificates</string>
@@ -721,7 +716,12 @@
     <string name="school_refused">The core refused the profile: %1$s</string>
     <string name="school_summary_off">Off</string>
     <string name="school_summary_on">On</string>
-    <string name="school_summary_wifi">%1$d Wi-Fi</string>
     <string name="school_summary_no_proxy">no proxy</string>
     <string name="school_summary_proxy">proxy %1$s</string>
+    <string name="school_network_now">Network now: %1$s</string>
+    <string name="school_network_none">No Wi-Fi network detected</string>
+    <string name="school_remember">Remember this network</string>
+    <string name="school_forget">Forget remembered networks</string>
+    <string name="school_networks">Remembered networks: %1$d</string>
+    <string name="school_summary_networks">networks: %1$d</string>
 </resources>

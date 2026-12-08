@@ -4,12 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The network type in a log sent to the server (Wi-Fi or mobile). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- The Wi-Fi name that picks the school profile (SchoolNetwork). -->
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- Android 13+ reads the Wi-Fi name with this permission, not location. -->
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
-        android:usesPermissionFlags="neverForLocation"
-        tools:targetApi="33" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.VIBRATE" />
