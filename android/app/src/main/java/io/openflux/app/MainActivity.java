@@ -448,6 +448,7 @@ public final class MainActivity extends Activity {
         final String publicKey = inv.optString("p", "");
         final String secret = inv.optString("s", "");
         final String suggested = inv.optString("n", "");
+        final String invUp = inv.optString("u", "");
         Toast.makeText(this, getString(R.string.invite_reading), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             Profile built = null;
@@ -463,6 +464,7 @@ public final class MainActivity extends Activity {
                     built.board = board;
                     built.channelID = channel;
                     built.serverKey = publicKey;
+                    built.boardUp = invUp;
                     built.configEpoch = r.optLong("epoch", 0);
                     built.configSeq = r.optLong("seq", 0);
                     if (!suggested.isEmpty()) built.name = suggested;
@@ -5895,6 +5897,15 @@ public final class MainActivity extends Activity {
     private void confirmSendLogs() {
         if (sendingLogs) return;
         if (isExitMode() || !isConnectionRunning()) {
+            Profile boardProfile = selectedProfile();
+            if (!isExitMode() && boardProfile != null && boardProfile.hasBoardUp()) {
+                StringBuilder text = new StringBuilder(logReportHeader());
+                List<LogBuffer.Entry> tail = LogBuffer.report();
+                int from = Math.max(0, tail.size() - 300);
+                for (int i = from; i < tail.size(); i++) text.append(LogBuffer.fullLine(tail.get(i))).append('\n');
+                sendBoardReport(text.toString());
+                return;
+            }
             Toast.makeText(this, getString(R.string.logs_send_offline), Toast.LENGTH_LONG).show();
             return;
         }
@@ -5913,6 +5924,31 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(R.string.logs_send_action, (d, w) -> sendLogs(report))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    // Leaves the log on the channel's up board: the server reads it without
+    // a Session, which is the whole point when the tunnel will not come up.
+    private void sendBoardReport(String report) {
+        Profile p = selectedProfile();
+        if (p == null || !p.hasBoardUp()) return;
+        String kind = "help";
+        String note = report.length() > 6000 ? report.substring(report.length() - 6000) : report;
+        new Thread(() -> {
+            String answer = null;
+            try {
+                answer = Mobile.sendBoardReport(p.boardUp, p.channelID,
+                        new org.json.JSONArray().put(p.encryptionSecret).toString(),
+                        kind, note, (int) p.configEpoch, p.configSeq, 20);
+            } catch (Exception e) {
+                answer = String.valueOf(e.getMessage());
+            }
+            String result = answer;
+            runOnUiThread(() -> Toast.makeText(this,
+                    getString(result != null && !result.isEmpty() && !result.equals("null")
+                            ? R.string.logs_sent_to_board : R.string.logs_board_failed,
+                            result == null ? "" : result),
+                    Toast.LENGTH_LONG).show());
+        }, "board-report").start();
     }
 
     private void sendLogs(String report) {

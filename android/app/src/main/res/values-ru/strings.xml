@@ -498,7 +498,9 @@
     <string name="wizard_remove_text">Канал %1$s будет удалён с VPS. Другие каналы останутся.</string>
     <string name="wizard_node_name">Нода %1$s</string>
     <string name="qr_photo_read_failed">Не удалось прочитать фото: %1$s</string>
-    <string name="invite_bad">Приглашение испорчено: %1$s</string>
+    <string name="invite_bad">    <string name="logs_sent_to_board">Журнал на доске канала: сервер прочитает его без туннеля</string>
+    <string name="logs_board_failed">Доска не приняла журнал: %1$s</string>
+Приглашение испорчено: %1$s</string>
     <string name="invite_reading">Читаю запись канала</string>
     <string name="invite_no_record">на доске ещё нет записи этого канала</string>
     <string name="invite_unreachable">Доска не ответила: %1$s. Проверьте интернет и попробуйте снова.</string>

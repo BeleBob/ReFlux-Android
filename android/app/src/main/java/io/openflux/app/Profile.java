@@ -60,12 +60,20 @@ final class Profile {
     String board = "";
     String channelID = "";
     String serverKey = "";
+    // boardUp is the second board the device writes its reports to: help
+    // reaches the server without a Session.
+    String boardUp = "";
     long configEpoch;
     long configSeq;
 
     // Whether the profile can read its board.
     boolean hasBoard() {
         return !board.isEmpty() && !channelID.isEmpty() && !serverKey.isEmpty();
+    }
+
+    // Whether the profile can leave a report on its up board.
+    boolean hasBoardUp() {
+        return !boardUp.isEmpty() && !channelID.isEmpty() && !encryptionSecret.isEmpty();
     }
 
     // Whether a carrier of the profile is a mail.ru document, which needs
@@ -146,6 +154,7 @@ final class Profile {
             o.put("serverKey", serverKey);
             o.put("configEpoch", configEpoch);
             o.put("configSeq", configSeq);
+            if (!boardUp.isEmpty()) o.put("boardUp", boardUp);
         }
         JSONArray extras = new JSONArray();
         for (Transport t : extraTransports) {
@@ -185,6 +194,7 @@ final class Profile {
         p.serverKey = o.optString("serverKey", "");
         p.configEpoch = o.optLong("configEpoch", 0);
         p.configSeq = o.optLong("configSeq", 0);
+        p.boardUp = o.optString("boardUp", "");
         JSONArray extras = o.optJSONArray("extraTransports");
         for (int i = 0; extras != null && i < extras.length(); i++) {
             JSONObject e = extras.optJSONObject(i);
@@ -364,6 +374,7 @@ final class Profile {
         c.put("secret", key == null ? "" : key.optString("secret", ""));
         c.put("transports", payload.optJSONArray("transports"));
         Profile p = fromShare(c);
+        p.boardUp = payload.optString("board_up", "");
         return p;
     }
 
@@ -371,6 +382,7 @@ final class Profile {
     // version it came with.
     void takeBoard(Profile record, long epoch, long seq) {
         takeConnection(record);
+        if (!record.boardUp.isEmpty()) boardUp = record.boardUp;
         configEpoch = epoch;
         configSeq = seq;
         configVersion = 0;
