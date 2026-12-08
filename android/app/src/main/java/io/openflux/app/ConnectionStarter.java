@@ -19,6 +19,9 @@ final class ConnectionStarter {
      * (no profile, a profile the app must fix, or no tunnel consent yet).
      */
     static boolean start(Context context) {
+        // The school profile (a proxy and roots) must be in the core before
+        // the service builds its carriers, whoever starts it.
+        SchoolNetwork.apply(context);
         if (isExitMode(context)) return startExit(context);
         boolean proxyMode = isProxyMode(context);
         // First-time tunnel consent can only be granted through an activity.

@@ -136,6 +136,7 @@ public final class MainActivity extends Activity {
     private static final int SETTINGS_TRAFFIC = 1;
     private static final int SETTINGS_INTERFACE = 2;
     private static final int SETTINGS_ADVANCED = 3;
+    private static final int SETTINGS_SCHOOL = 4;
     // The traffic section's two tabs.
     private static final int TRAFFIC_APPS = 0;
     private static final int TRAFFIC_ROUTING = 1;
@@ -1244,6 +1245,10 @@ public final class MainActivity extends Activity {
     }
 
     private void openSettingsDetail(int tab) {
+        if (tab == SETTINGS_SCHOOL) {
+            startActivity(new Intent(this, SchoolActivity.class));
+            return;
+        }
         if (settingsDetailOpen && settingsSubTab == tab) return;
         settingsDetailOpen = true;
         settingsSubTab = tab;
@@ -2404,6 +2409,8 @@ public final class MainActivity extends Activity {
         list.setPadding(0, 0, 0, navClearance());
         list.addView(settingsListRow(R.drawable.ic_swap, getString(R.string.settings_connection),
                 getString(R.string.settings_connection_detail, modeLabel(connectionMode)), SETTINGS_CONNECTION));
+        list.addView(settingsListRow(R.drawable.ic_public, getString(R.string.settings_school),
+                SchoolNetwork.summary(this), SETTINGS_SCHOOL));
         list.addView(settingsListRow(R.drawable.ic_routing, getString(R.string.settings_traffic),
                 getString(R.string.settings_traffic_detail, appFilterSummary()), SETTINGS_TRAFFIC));
         list.addView(settingsListRow(R.drawable.ic_dark_mode, getString(R.string.settings_interface),
@@ -5610,6 +5617,7 @@ public final class MainActivity extends Activity {
             return;
         }
         persistSettings();
+        SchoolNetwork.apply(this);
         if (isExitMode()) {
             Intent intent = new Intent(this, OpenFluxExitService.class).setAction(OpenFluxExitService.ACTION_START);
             putProfileExtras(intent);
