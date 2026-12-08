@@ -589,7 +589,8 @@
     <string name="proxy_credentials_created_save">Логин и пароль созданы - нажмите «Сохранить настройки»</string>
     <string name="scripts_none_enabled_advanced">Нет включённых JS-транспортов: «Настройки» → «Дополнительно».</string>
     <string name="scripts_session_only_hint_advanced">Работают только в режиме Session. Установить свои: «Настройки» → «Дополнительно».</string>
-    <string name="logs_note_kept">Хранится, пока работает приложение. Долгое нажатие копирует строку.</string>
+    <string name="log_restored">Вернул журнал прошлого запуска: %1$d строк.</string>
+    <string name="logs_note_kept">Хранится на телефоне: переживает перезапуск и заморозку приложения. Долгое нажатие копирует строку.</string>
     <string name="logs_search">Поиск в журнале</string>
     <string name="logs_copy">Скопировать журнал</string>
     <string name="logs_share">Поделиться журналом</string>

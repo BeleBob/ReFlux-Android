@@ -589,7 +589,8 @@
     <string name="proxy_credentials_created_save">Username and password created: tap Save settings</string>
     <string name="scripts_none_enabled_advanced">No JS transports are enabled: Settings → Advanced.</string>
     <string name="scripts_session_only_hint_advanced">They work only in Session mode. Install your own: Settings → Advanced.</string>
-    <string name="logs_note_kept">Kept while the app runs. Long-press a line to copy it.</string>
+    <string name="log_restored">The previous run is back in the log: %1$d lines.</string>
+    <string name="logs_note_kept">Kept on the phone: it survives a restart and a frozen app. Long-press a line to copy it.</string>
     <string name="logs_search">Search the log</string>
     <string name="logs_copy">Copy the log</string>
     <string name="logs_share">Share the log</string>

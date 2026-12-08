@@ -65,7 +65,8 @@ App (VPN or SOCKS5) -> Mail.ru / Yandex document -> ReFlux node -> the server's 
   light, dark or the phone's theme, with a black background for AMOLED
   screens.
 - **An event log** with search, an errors filter, copying and sharing as a
-  file.
+  file; lines are written to a file on the phone at once, so the log survives
+  the app being frozen or killed by the system.
 - **Transports**: Mail.ru Docs (the main one for ReFlux servers), Yandex Docs
   and Volga, Cups.online, Avito Code, Yandex Telemost.
 

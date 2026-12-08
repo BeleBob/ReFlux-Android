@@ -354,6 +354,9 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // The event log survives a freeze or a kill: bring the previous run's
+        // tail back before the first screen reads it.
+        LogStore.init(this);
         vibrator = getSystemService(Vibrator.class);
         SharedPreferences prefs = getSharedPreferences(SETTINGS_PREFS_NAME, MODE_PRIVATE);
         secureSettings = new SecureSettings(this);
