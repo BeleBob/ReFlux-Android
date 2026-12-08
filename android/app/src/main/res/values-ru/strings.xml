@@ -63,6 +63,9 @@
     <string name="err_no_tun">Android не создал TUN-интерфейс</string>
     <string name="tunnel_offer_applied">Сервер обновил документы канала — переподключение</string>
     <string name="tunnel_probe_failed">Интернет через туннель не отвечал — переподключение</string>
+    <string name="tunnel_board_applied">Сервер обновил канал по доске — переподключение</string>
+    <string name="log_board_failed">Чтение доски канала: %1$s</string>
+    <string name="log_board_applied">Запись с доски применена: версия %1$d.%2$d</string>
     <string name="tunnel_session_restarted">Выход долго не отвечает — поднимаю туннель заново</string>
     <string name="transport_direct">Direct (TCP до ноды)</string>
     <string name="transport_script">JS-транспорт</string>
@@ -495,6 +498,10 @@
     <string name="wizard_remove_text">Канал %1$s будет удалён с VPS. Другие каналы останутся.</string>
     <string name="wizard_node_name">Нода %1$s</string>
     <string name="qr_photo_read_failed">Не удалось прочитать фото: %1$s</string>
+    <string name="invite_bad">Приглашение испорчено: %1$s</string>
+    <string name="invite_reading">Читаю запись канала</string>
+    <string name="invite_no_record">на доске ещё нет записи этого канала</string>
+    <string name="invite_unreachable">Доска не ответила: %1$s. Проверьте интернет и попробуйте снова.</string>
     <string name="qr_read_failed">Не удалось прочитать QR: %1$s</string>
     <string name="qr_trust_stream">В коде адрес PHP-ноды: добавляйте QR только от тех, кому доверяете.</string>
     <string name="qr_trust_key">В коде ключ шифрования ноды: добавляйте QR только от тех, кому доверяете.</string>

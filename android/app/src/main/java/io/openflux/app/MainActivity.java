@@ -431,6 +431,73 @@ public final class MainActivity extends Activity {
         intent.setAction(Intent.ACTION_MAIN);
     }
 
+    // An invite: the board, the channel and the server's key, plus the
+    // channel's secret. The board's record carries the transports, so the
+    // profile is built from it - read in the background, since it is the
+    // network, not the tunnel.
+    private void importInviteLink(String link) {
+        JSONObject inv;
+        try {
+            inv = new JSONObject(Mobile.parseInviteLink(link));
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.invite_bad, String.valueOf(e.getMessage())), Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String board = inv.optString("h", "");
+        final String channel = inv.optString("c", "");
+        final String publicKey = inv.optString("p", "");
+        final String secret = inv.optString("s", "");
+        final String suggested = inv.optString("n", "");
+        Toast.makeText(this, getString(R.string.invite_reading), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            Profile built = null;
+            String problem = null;
+            try {
+                String record = Mobile.checkBoard(board, channel, publicKey,
+                        new org.json.JSONArray().put(secret).toString(), 0, 0, 20);
+                if (record == null || record.isEmpty()) {
+                    problem = getString(R.string.invite_no_record);
+                } else {
+                    JSONObject r = new JSONObject(record);
+                    built = Profile.fromBoard(r.getJSONObject("payload"));
+                    built.board = board;
+                    built.channelID = channel;
+                    built.serverKey = publicKey;
+                    built.configEpoch = r.optLong("epoch", 0);
+                    built.configSeq = r.optLong("seq", 0);
+                    if (!suggested.isEmpty()) built.name = suggested;
+                    built.id = System.currentTimeMillis();
+                }
+            } catch (Exception e) {
+                problem = String.valueOf(e.getMessage());
+            }
+            final Profile p = built;
+            final String error = problem;
+            runOnUiThread(() -> {
+                if (p == null) {
+                    Toast.makeText(this, getString(R.string.invite_unreachable, error), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new AlertDialog.Builder(this, darkMode
+                        ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                        .setTitle(getString(R.string.profile_add_question))
+                        .setMessage(p.name + "\n" + profileTransportSummary(p) + "\n\n"
+                                + getString(R.string.qr_trust_key))
+                        .setPositiveButton(getString(R.string.add), (dialog, which) -> {
+                            profiles.add(p);
+                            profileStore.save(profiles);
+                            if (isConnectionRunning()) showPage(PAGE_PROFILES);
+                            else selectProfile(p.id);
+                            appendLog(getString(R.string.log_profile_added_qr, p.name));
+                            Toast.makeText(this, getString(R.string.profile_added), Toast.LENGTH_SHORT).show();
+                        })
+                        .setNegativeButton(getString(R.string.cancel), null)
+                        .show();
+            });
+        }, "read-invite").start();
+    }
+
     private void scanShareQr() {
         new IntentIntegrator(this)
                 .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
@@ -498,6 +565,10 @@ public final class MainActivity extends Activity {
     // Turns an openflux:// link into a profile after the user confirms: the
     // link carries the exit's key, so nothing is saved silently.
     private void importShareLink(String link) {
+        if (Mobile.isInviteLink(link)) {
+            importInviteLink(link);
+            return;
+        }
         Profile p;
         try {
             JSONObject read = new JSONObject(Mobile.readShareLink(Links.toCore(link)));

@@ -63,6 +63,9 @@
     <string name="err_no_tun">Android did not create the TUN interface</string>
     <string name="tunnel_offer_applied">The server updated the channel\'s documents: reconnecting</string>
     <string name="tunnel_probe_failed">The internet did not answer through the tunnel: reconnecting</string>
+    <string name="tunnel_board_applied">The server moved the channel: reconnecting</string>
+    <string name="log_board_failed">Read the channel board: %1$s</string>
+    <string name="log_board_applied">The channel record from the board is applied: version %1$d.%2$d</string>
     <string name="tunnel_session_restarted">No answer from the exit for a while: bringing the tunnel up again</string>
     <string name="transport_direct">Direct (TCP to the node)</string>
     <string name="transport_script">JS transport</string>
@@ -495,6 +498,10 @@
     <string name="wizard_remove_text">Channel %1$s will be removed from the VPS. Other channels stay.</string>
     <string name="wizard_node_name">Node %1$s</string>
     <string name="qr_photo_read_failed">Could not read the photo: %1$s</string>
+    <string name="invite_bad">The invite is damaged: %1$s</string>
+    <string name="invite_reading">Reading the channel record</string>
+    <string name="invite_no_record">the board has no record for this channel yet</string>
+    <string name="invite_unreachable">The board did not answer: %1$s. Check the internet and try again.</string>
     <string name="qr_read_failed">Could not read the QR code: %1$s</string>
     <string name="qr_trust_stream">The code holds the PHP node\'s address: add QR codes only from people you trust.</string>
     <string name="qr_trust_key">The code holds the node\'s encryption key: add QR codes only from people you trust.</string>

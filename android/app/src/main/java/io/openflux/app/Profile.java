@@ -54,6 +54,19 @@ final class Profile {
     // mail.ru account): the other carriers connect alone. Not part of the
     // connection, so a new configuration from the server keeps it.
     boolean noMailru;
+    // The channel's board (an invite brought them): the server leaves the
+    // config there, and the app reads it without a Session when the tunnel
+    // will not come up. serverKey is the server's ed25519 public key.
+    String board = "";
+    String channelID = "";
+    String serverKey = "";
+    long configEpoch;
+    long configSeq;
+
+    // Whether the profile can read its board.
+    boolean hasBoard() {
+        return !board.isEmpty() && !channelID.isEmpty() && !serverKey.isEmpty();
+    }
 
     // Whether a carrier of the profile is a mail.ru document, which needs
     // the person's mail.ru sign-in (MailruLogin).
@@ -127,6 +140,13 @@ final class Profile {
         o.put("settings", settings);
         o.put("configVersion", configVersion);
         o.put("noMailru", noMailru);
+        if (!board.isEmpty()) {
+            o.put("board", board);
+            o.put("channelID", channelID);
+            o.put("serverKey", serverKey);
+            o.put("configEpoch", configEpoch);
+            o.put("configSeq", configSeq);
+        }
         JSONArray extras = new JSONArray();
         for (Transport t : extraTransports) {
             extras.put(new JSONObject()
@@ -160,6 +180,11 @@ final class Profile {
         p.settings = copyOf(o.optJSONObject("settings"));
         p.configVersion = o.optLong("configVersion", 0);
         p.noMailru = o.optBoolean("noMailru", false);
+        p.board = o.optString("board", "");
+        p.channelID = o.optString("channelID", "");
+        p.serverKey = o.optString("serverKey", "");
+        p.configEpoch = o.optLong("configEpoch", 0);
+        p.configSeq = o.optLong("configSeq", 0);
         JSONArray extras = o.optJSONArray("extraTransports");
         for (int i = 0; extras != null && i < extras.length(); i++) {
             JSONObject e = extras.optJSONObject(i);
@@ -326,6 +351,29 @@ final class Profile {
             p.extraTransports.add(x);
         }
         return p;
+    }
+
+    // A profile from a board record's payload: the same fields a share.Config
+    // carries, plus the key, which sits under "key" there.
+    static Profile fromBoard(JSONObject payload) throws JSONException {
+        JSONObject c = new JSONObject();
+        c.put("name", payload.optString("name", ""));
+        c.put("negotiate", true);
+        c.put("context", payload.optString("context", ""));
+        JSONObject key = payload.optJSONObject("key");
+        c.put("secret", key == null ? "" : key.optString("secret", ""));
+        c.put("transports", payload.optJSONArray("transports"));
+        Profile p = fromShare(c);
+        return p;
+    }
+
+    // Takes a board record into the profile: its transports and key, and the
+    // version it came with.
+    void takeBoard(Profile record, long epoch, long seq) {
+        takeConnection(record);
+        configEpoch = epoch;
+        configSeq = seq;
+        configVersion = 0;
     }
 
     private static String shareValue(JSONObject t) {
