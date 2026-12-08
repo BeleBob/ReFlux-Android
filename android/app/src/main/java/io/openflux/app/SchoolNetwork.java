@@ -4,18 +4,17 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
-import android.util.Base64;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.URI;
-import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
-import java.security.cert.X509Certificate;
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 
@@ -139,35 +138,20 @@ final class SchoolNetwork {
     }
 
     /**
-     * The PEM bundle of every certificate the owner installed in the system's
-     * user store: the school's root is installed there and Go (the core) does
-     * not read that store by itself.
+     * The school's own root, bundled with the app (the ESPD certificate page's
+     * ca-root.crt). It is handed to the core only for the carriers: the
+     * profile never applies it to anything else.
      */
-    static String userCAStore() {
-        StringBuilder out = new StringBuilder();
-        try {
-            KeyStore store = KeyStore.getInstance("AndroidCAStore");
-            store.load(null, null);
-            Enumeration<String> aliases = store.aliases();
-            while (aliases.hasMoreElements()) {
-                String alias = aliases.nextElement();
-                if (alias == null || !alias.startsWith("user:")) continue;
-                Certificate certificate = store.getCertificate(alias);
-                if (!(certificate instanceof X509Certificate)) continue;
-                out.append(pem(certificate.getEncoded()));
-            }
+    static String presetCA(Context context) {
+        try (InputStream in = context.getAssets().open("school-ca.pem")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+            return out.toString(StandardCharsets.UTF_8.name());
         } catch (Throwable ignored) {
+            return "";
         }
-        return out.toString();
-    }
-
-    static String pem(byte[] der) {
-        String base64 = Base64.encodeToString(der, Base64.NO_WRAP);
-        StringBuilder out = new StringBuilder("-----BEGIN CERTIFICATE-----\n");
-        for (int i = 0; i < base64.length(); i += 64) {
-            out.append(base64, i, Math.min(base64.length(), i + 64)).append('\n');
-        }
-        return out.append("-----END CERTIFICATE-----\n").toString();
     }
 
     /** Parses the certificates in a PEM file; empty when there are none. */
@@ -192,9 +176,13 @@ final class SchoolNetwork {
         return manualProxy(context);
     }
 
-    /** Every root the profile adds: the user store plus an imported file. */
+    /**
+     * The roots the profile adds: the bundled school root plus a file the
+     * owner imported. They reach the carriers only (the core's outbound
+     * profile), never the app's own traffic.
+     */
     static String caBundle(Context context) {
-        return userCAStore() + importedCA(context);
+        return presetCA(context) + importedCA(context);
     }
 
     static boolean listedSSID(Context context) {

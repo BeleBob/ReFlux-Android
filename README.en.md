@@ -69,8 +69,9 @@ App (VPN or SOCKS5) -> Mail.ru / Yandex document -> ReFlux node -> the server's 
   the app being frozen or killed by the system.
 - **School network.** A profile for a filtered network: the carriers go
   through a proxy (from the phone's Wi-Fi settings or set by hand) and trust
-  the roots installed in the system, e.g. at a school with a Rostelecom
-  certificate. Switched on by hand and by a Wi-Fi list.
+  Rostelecom's bundled root (the ESPD certificate) — for the tunnel's own
+  connections only, nothing else in the app trusts it. Switched on by hand
+  and by a Wi-Fi list; your own certificate can be added from a file.
 - **Transports**: Mail.ru Docs (the main one for ReFlux servers), Yandex Docs
   and Volga, Cups.online, Avito Code, Yandex Telemost.
 

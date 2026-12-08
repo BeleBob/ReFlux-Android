@@ -700,7 +700,7 @@
     <string name="test_problems">Есть неполадки, подробности ниже</string>
     <string name="settings_school">Школьная сеть</string>
     <string name="school_back">Назад</string>
-    <string name="school_intro">В фильтрующей сети нужен прокси и её собственный корневой сертификат (в школе — сертификат Ростелекома). Туннель остаётся шифрованным: сеть видит только соединения носителей. По умолчанию берутся все сертификаты, установленные в пользовательском хранилище системы.</string>
+    <string name="school_intro">В фильтрующей сети нужен прокси и её собственный корневой сертификат. Сертификат Ростелекома (из ЕСПД) встроен в приложение и передаётся ядру только для носителей: остальной трафик приложения ему не доверяет, а содержимое туннеля остаётся шифрованным — сеть видит только соединения носителей.</string>
     <string name="school_enable">Включить для фильтрующей сети</string>
     <string name="school_only_listed">Только на перечисленных Wi-Fi</string>
     <string name="school_ssids_hint">Имена Wi-Fi через запятую</string>
@@ -711,7 +711,7 @@
     <string name="school_proxy_system">Брать прокси из настроек Wi-Fi телефона</string>
     <string name="school_proxy_hint">http://user:pass@host:port</string>
     <string name="school_certificates">Сертификаты</string>
-    <string name="school_cert_state">Из системы: %1$d · добавлено: %2$d</string>
+    <string name="school_cert_state">Встроенный: %1$d · добавлено: %2$d</string>
     <string name="school_cert_add">Добавить файл сертификата</string>
     <string name="school_cert_remove">Убрать добавленный сертификат</string>
     <string name="school_cert_bad">В файле нет сертификата</string>

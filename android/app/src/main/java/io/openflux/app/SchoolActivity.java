@@ -257,8 +257,8 @@ public final class SchoolActivity extends Activity {
 
             String imported = SchoolNetwork.importedCA(this);
             int importedCount = SchoolNetwork.parsePEM(imported.getBytes(java.nio.charset.StandardCharsets.UTF_8)).size();
-            int systemCount = countPEM(SchoolNetwork.userCAStore());
-            importedText.setText(getString(R.string.school_cert_state, systemCount, importedCount));
+            int presetCount = countPEM(SchoolNetwork.presetCA(this));
+            importedText.setText(getString(R.string.school_cert_state, presetCount, importedCount));
 
             statusText.setText(getString(R.string.school_status,
                     SchoolNetwork.summary(this)));
