@@ -1579,10 +1579,12 @@ public final class MainActivity extends Activity {
 
     private void showProfileActionMenu(View anchor) {
         showActionMenu(anchor,
-                new String[]{getString(R.string.profile_add), getString(R.string.node_install_vps)},
-                new String[]{getString(R.string.profile_add_detail), getString(R.string.node_install_detail)},
-                new int[]{R.drawable.ic_add, R.drawable.ic_terminal},
-                new Runnable[]{() -> openProfileEditor(null), this::openNodeWizard});
+                new String[]{getString(R.string.profile_add), getString(R.string.qr_paste),
+                        getString(R.string.node_install_vps)},
+                new String[]{getString(R.string.profile_add_detail), getString(R.string.qr_paste_detail),
+                        getString(R.string.node_install_detail)},
+                new int[]{R.drawable.ic_add, R.drawable.ic_link, R.drawable.ic_terminal},
+                new Runnable[]{() -> openProfileEditor(null), this::pasteShareLink, this::openNodeWizard});
     }
 
     private void openNodeWizard() {
@@ -1596,12 +1598,10 @@ public final class MainActivity extends Activity {
 
     private void showQrActionMenu(View anchor) {
         showActionMenu(anchor,
-                new String[]{getString(R.string.qr_scan_camera), getString(R.string.qr_pick_gallery),
-                        getString(R.string.qr_paste)},
-                new String[]{getString(R.string.qr_scan_camera_detail), getString(R.string.qr_pick_gallery_detail),
-                        getString(R.string.qr_paste_detail)},
-                new int[]{R.drawable.ic_qr_scan, R.drawable.ic_image, R.drawable.ic_link},
-                new Runnable[]{this::scanShareQr, this::pickShareQrImage, this::pasteShareLink});
+                new String[]{getString(R.string.qr_scan_camera), getString(R.string.qr_pick_gallery)},
+                new String[]{getString(R.string.qr_scan_camera_detail), getString(R.string.qr_pick_gallery_detail)},
+                new int[]{R.drawable.ic_qr_scan, R.drawable.ic_image},
+                new Runnable[]{this::scanShareQr, this::pickShareQrImage});
     }
 
     // A link copied from a chat (the client bot sends one): the way in on
