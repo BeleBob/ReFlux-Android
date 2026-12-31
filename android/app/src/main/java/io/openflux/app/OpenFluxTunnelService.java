@@ -84,6 +84,7 @@ public final class OpenFluxTunnelService extends VpnService {
             "http://ya.ru/", "http://connectivitycheck.gstatic.com/generate_204"};
     private final AtomicBoolean probing = new AtomicBoolean();
     private volatile long lastProbeAt;
+    private volatile long lastProbeSent;
     private volatile long lastProbeReceived;
     private volatile int probeFailures;
     private final AtomicBoolean awaitingCaptcha = new AtomicBoolean();
@@ -96,7 +97,7 @@ public final class OpenFluxTunnelService extends VpnService {
     // type, or empty for the other modes.
     private volatile String streamType = "";
     private volatile boolean active;
-    private ParcelFileDescriptor tunnel;
+    private volatile ParcelFileDescriptor tunnel;
     private FileInputStream tunnelInput;
     private FileOutputStream tunnelOutput;
 
@@ -212,7 +213,11 @@ public final class OpenFluxTunnelService extends VpnService {
                     if (active) checkBoard();
                     if (active && (awaitingCaptcha.get() || checkPending())) {
                         sessionDownSinceMs = 0L;
-                    } else if (active) {
+                    } else if (active && connectedAtMillis != 0L && tunnel != null) {
+                        // Only an established tunnel is restarted here: during
+                        // the initial CONNECTING (and a start after an internal
+                        // restart) startTunnel keeps its own retry loop, and
+                        // restarting it would cut a working attempt short.
                         if (sessionDownSinceMs == 0L) {
                             sessionDownSinceMs = now;
                         } else if (now - sessionDownSinceMs >= sessionRestartPauseMs && lastStart != null) {
@@ -226,6 +231,8 @@ public final class OpenFluxTunnelService extends VpnService {
                                 lastError = getString(R.string.tunnel_session_restarted);
                             });
                         }
+                    } else {
+                        sessionDownSinceMs = 0L;
                     }
                 } else {
                     disconnectedSinceMs = 0L;
@@ -273,6 +280,10 @@ public final class OpenFluxTunnelService extends VpnService {
         lastSampledAt = SystemClock.elapsedRealtime();
         disconnectedSinceMs = 0L;
         sessionDownSinceMs = 0L;
+        lastProbeAt = 0L;
+        lastProbeSent = 0L;
+        lastProbeReceived = 0L;
+        probeFailures = 0;
         notificationHandler.removeCallbacks(speedUpdater);
         notificationHandler.post(speedUpdater);
         notificationHandler.removeCallbacks(healthChecker);
@@ -776,19 +787,23 @@ public final class OpenFluxTunnelService extends VpnService {
     }
 
     // The carrier being attached says the channel is up, not that the
-    // internet answers through it. While traffic comes in, it does; when
-    // nothing came in for a while, the tunnel is asked to fetch a page (the
-    // core's ProbeTunnel, through the exit), and a tunnel that stopped
-    // carrying traffic is brought up again.
+    // internet answers through it. While traffic comes in or goes out, it
+    // does; when nothing passed for a while, the tunnel is asked to fetch a
+    // page (the core's ProbeTunnel, through the exit), and a tunnel that
+    // stopped carrying traffic is brought up again. Traffic in either
+    // direction means the tunnel is in use: probes that fail meanwhile do
+    // not tear down a live TUN.
     private void checkTunnel() {
         long now = SystemClock.elapsedRealtime();
         long wait = probeFailures > 0 ? PROBE_RETRY_MS : PROBE_EVERY_MS;
         if (lastProbeAt == 0) lastProbeAt = now;
         if (now - lastProbeAt < wait) return;
+        long sent = bytesSent.get();
         long received = bytesReceived.get();
-        if (received != lastProbeReceived) {
-            // Traffic came in: the tunnel works.
+        if (received != lastProbeReceived || sent != lastProbeSent) {
+            // Traffic either way: the tunnel works.
             lastProbeAt = now;
+            lastProbeSent = sent;
             lastProbeReceived = received;
             probeFailures = 0;
             return;
@@ -808,6 +823,7 @@ public final class OpenFluxTunnelService extends VpnService {
                 JSONObject r = new JSONObject(Mobile.probeTunnel(url, 10_000));
                 if (r.optBoolean("ok")) {
                     probeFailures = 0;
+                    lastProbeSent = bytesSent.get();
                     lastProbeReceived = bytesReceived.get();
                     return;
                 }
@@ -817,6 +833,15 @@ public final class OpenFluxTunnelService extends VpnService {
             }
         }
         if (unavailable) return; // no Session tunnel to check with
+        long sent = bytesSent.get();
+        long received = bytesReceived.get();
+        if (Mobile.isConnected() && (sent != lastProbeSent || received != lastProbeReceived)) {
+            // Traffic moved while probing: the tunnel is in use, keep it.
+            probeFailures = 0;
+            lastProbeSent = sent;
+            lastProbeReceived = received;
+            return;
+        }
         if (++probeFailures < PROBE_FAILURES) return;
         probeFailures = 0;
         Intent next = lastStart;
