@@ -730,13 +730,24 @@ public final class OpenFluxTunnelService extends VpnService {
         // The selected profile may not be the one running (picked while
         // connected): the offer belongs to the channel with this key.
         if (!profile.encryptionSecret.equals(started.getStringExtra(EXTRA_ENCRYPTION_SECRET))) return;
-        Profile offered = Profile.fromShare(new JSONObject(Mobile.parseShareLink(Links.toCore(o.getString("link")))));
+
+        // The core applies document-only offers to the live Session and
+        // hot-swaps the changed carriers; a key, context or mode change (or
+        // no live Session) answers "restart" for the old full restart.
+        JSONObject result = new JSONObject(Mobile.applyConfigOffer(offer));
+        String status = result.optString("status", "");
+        if (!"applied".equals(status) && !"restart".equals(status)) return;
+        long newVersion = result.optLong("version", version);
+        String link = result.optString("link", o.optString("link"));
+        String secret = result.optString("secret", profile.encryptionSecret);
+        Profile offered = Profile.fromShare(new JSONObject(Mobile.parseShareLink(Links.toCore(link))));
+        offered.encryptionSecret = secret;
         boolean same = profile.sameConnection(offered);
         profile.takeConnection(offered);
-        profile.configVersion = version;
+        profile.configVersion = newVersion;
         store.save(profiles);
         ProfileStore.markChanged(this);
-        if (same) return;
+        if ("applied".equals(status) || same) return;
         Intent next = new Intent(started);
         profile.putConnectionExtras(next, new ScriptStore(this));
         // On the main thread, where the service is started normally.
