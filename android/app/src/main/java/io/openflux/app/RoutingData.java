@@ -112,6 +112,9 @@ final class RoutingData {
             try {
                 update(app);
                 prefs.edit().putLong(KEY_CHECKED, System.currentTimeMillis()).apply();
+                // Load the new lists now, in this same background thread, so
+                // the next start finds them ready.
+                Mobile.preloadRouting();
             } catch (Exception ignored) {
                 // Offline or GitHub unreachable: the next start tries again.
             } finally {

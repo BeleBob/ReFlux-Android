@@ -76,7 +76,14 @@ final class RoutingSettings {
         String path = RoutingData.ensure(context).getAbsolutePath();
         String error = Mobile.setRouting(configJson(context), path, dnsServer == null ? "" : dnsServer);
         RoutingData.maybeUpdate(context, false, null);
+        if (error == null || error.isEmpty()) preloadInBackground();
         return error == null ? "" : error;
+    }
+
+    // Loads the routing lists for the current settings ahead of the next
+    // start without blocking the caller (the lists are 1.7 MB of gzip).
+    static void preloadInBackground() {
+        new Thread(() -> Mobile.preloadRouting(), "routing-preload").start();
     }
 
     private static SharedPreferences prefs(Context context) {
