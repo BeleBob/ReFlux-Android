@@ -39,6 +39,12 @@ final class ProfileStore {
         return result;
     }
 
+    Profile byId(long id) {
+        if (id == 0) return null;
+        for (Profile p : load()) if (p.id == id) return p;
+        return null;
+    }
+
     void save(List<Profile> profiles) {
         try {
             JSONArray array = new JSONArray();

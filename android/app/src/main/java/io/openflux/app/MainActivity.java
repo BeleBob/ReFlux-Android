@@ -241,6 +241,8 @@ public final class MainActivity extends Activity {
     private boolean editorSession;
     private boolean editorStream;
     private boolean editorParkLast;
+    private long editorBackupId;
+    private boolean editorAutoFailover;
     // The main carrier's JS transport and its saved settings ("script" type).
     private String editorScriptId = "";
     private JSONObject editorSettings = new JSONObject();
@@ -254,6 +256,8 @@ public final class MainActivity extends Activity {
     private final List<Profile.Transport> editorExtras = new ArrayList<>();
     private View sessionFieldsContainer;
     private View parkLastRow;
+    private LinearLayout backupRow;
+    private Switch autoFailoverSwitch;
     private View codecSection;
     private View urlField;
     private TextView encryptionHintView;
@@ -1410,6 +1414,8 @@ public final class MainActivity extends Activity {
         editorSession = existing != null && existing.session;
         editorStream = existing != null && existing.stream;
         editorParkLast = existing != null && existing.parkLast;
+        editorBackupId = existing != null ? existing.backupId : 0;
+        editorAutoFailover = existing != null && existing.autoFailover;
         editorScriptId = existing != null ? existing.scriptId : "";
         editorSettings = Profile.copyOf(existing != null ? existing.settings : null);
         editorPriority = existing != null ? existing.priority : 50;
@@ -1470,6 +1476,28 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+        if (editorAutoFailover && editorBackupId == 0) {
+            Toast.makeText(this, getString(R.string.failover_need_backup), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (editorAutoFailover && editorStream) {
+            Toast.makeText(this, getString(R.string.failover_not_in_stream), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (editorBackupId != 0) {
+            if (editingProfileId != null && editorBackupId == editingProfileId) {
+                Toast.makeText(this, getString(R.string.failover_backup_incomplete,
+                        getString(R.string.failover_profile_missing)), Toast.LENGTH_LONG).show();
+                return;
+            }
+            Profile backup = null;
+            for (Profile p : profiles) if (p.id == editorBackupId) { backup = p; break; }
+            String problem = ConnectionStarter.problem(this, backup);
+            if (problem != null) {
+                Toast.makeText(this, getString(R.string.failover_backup_incomplete, problem), Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
         Profile target = null;
         if (editingProfileId != null) {
             for (Profile p : profiles) if (p.id == editingProfileId) { target = p; break; }
@@ -1492,6 +1520,8 @@ public final class MainActivity extends Activity {
         target.settings = mainScript ? Profile.copyOf(editorSettings) : new JSONObject();
         target.stream = editorStream;
         target.parkLast = editorParkLast;
+        target.backupId = editorBackupId;
+        target.autoFailover = editorAutoFailover && editorBackupId != 0;
         target.priority = mainPriority;
         target.extraTransports.clear();
         for (Profile.Transport t : editorExtras) target.extraTransports.add(t.copy());
@@ -1513,6 +1543,12 @@ public final class MainActivity extends Activity {
                 .setNegativeButton(getString(R.string.cancel), null)
                 .setPositiveButton(getString(R.string.delete), (dialog, which) -> {
                     profiles.remove(profile);
+                    for (Profile other : profiles) {
+                        if (other.backupId == profile.id) {
+                            other.backupId = 0;
+                            other.autoFailover = false;
+                        }
+                    }
                     profileStore.save(profiles);
                     if (profile.id == selectedProfileId) {
                         selectedProfileId = profiles.isEmpty() ? -1 : profiles.get(0).id;
@@ -1906,12 +1942,25 @@ public final class MainActivity extends Activity {
                     {getString(R.string.apps), appFilterSummary()},
             };
         }
-        return new String[][]{
+        String[][] base = new String[][]{
                 {getString(R.string.param_mode), getString(R.string.mode_tunnel)},
                 {getString(R.string.dns_server), dnsServer.isEmpty() ? getString(R.string.dns_default_value, DnsServer.DEFAULT) : dnsServer},
                 {getString(R.string.mtu), String.valueOf(mtu)},
                 {getString(R.string.apps), appFilterSummary()},
         };
+        if (!OpenFluxTunnelService.isBackupActive()) return base;
+        Profile active = activeTunnelProfile();
+        String name = active != null ? active.name : getString(R.string.failover_backup_badge);
+        String[][] out = new String[base.length + 1][];
+        out[0] = new String[]{getString(R.string.param_profile), getString(R.string.failover_backup_active, name)};
+        System.arraycopy(base, 0, out, 1, base.length);
+        return out;
+    }
+
+    private Profile activeTunnelProfile() {
+        long id = OpenFluxTunnelService.getActiveProfileId();
+        for (Profile p : profiles) if (p.id == id) return p;
+        return null;
     }
 
     // A profile over mail.ru shows whether it is signed in where the apps
@@ -3372,6 +3421,29 @@ public final class MainActivity extends Activity {
         section.addView(parkLastRow, parkLastParams);
         updateParkLastRow();
 
+        LinearLayout.LayoutParams backupLabelParams = matchWrap();
+        backupLabelParams.topMargin = dp(18);
+        backupLabelParams.bottomMargin = dp(8);
+        section.addView(label(getString(R.string.failover_section)), backupLabelParams);
+        backupRow = cardRow(R.drawable.ic_swap, getString(R.string.failover_backup), backupSummary());
+        backupRow.setClickable(true);
+        backupRow.setFocusable(true);
+        backupRow.setOnClickListener(v -> {
+            bounce(v);
+            chooseBackupProfile();
+        });
+        section.addView(backupRow, matchWrap());
+        autoFailoverSwitch = settingSwitch(R.drawable.ic_power, getString(R.string.failover_auto),
+                getString(R.string.failover_auto_detail), editorAutoFailover);
+        autoFailoverSwitch.setOnCheckedChangeListener((button, checked) -> {
+            tap(button);
+            editorAutoFailover = checked;
+        });
+        LinearLayout.LayoutParams autoFailoverParams = matchWrap();
+        autoFailoverParams.topMargin = dp(8);
+        section.addView((View) autoFailoverSwitch.getTag(), autoFailoverParams);
+        section.addView(fieldHint(getString(R.string.failover_hint)));
+
         LinearLayout.LayoutParams maxFieldsParams = matchWrap();
         maxFieldsParams.topMargin = dp(8);
         maxFieldsContainer = buildMaxFields(existing);
@@ -3622,6 +3694,40 @@ public final class MainActivity extends Activity {
 
     private void updateParkLastRow() {
         if (parkLastRow != null) parkLastRow.setVisibility(editorHasTelemost() ? View.VISIBLE : View.GONE);
+    }
+
+    private String backupSummary() {
+        if (editorBackupId == 0) return getString(R.string.failover_none);
+        for (Profile p : profiles) if (p.id == editorBackupId) return p.name;
+        return getString(R.string.failover_profile_missing);
+    }
+
+    private void updateBackupRow() {
+        if (backupRow != null) ((TextView) backupRow.getTag()).setText(backupSummary());
+    }
+
+    private void chooseBackupProfile() {
+        final List<Profile> choices = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        labels.add(getString(R.string.failover_none));
+        for (Profile p : profiles) {
+            if (editingProfileId != null && p.id == editingProfileId) continue;
+            choices.add(p);
+            labels.add(p.name);
+        }
+        dialogBuilder()
+                .setTitle(getString(R.string.failover_choose))
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    if (which == 0) {
+                        editorBackupId = 0;
+                        editorAutoFailover = false;
+                        if (autoFailoverSwitch != null) autoFailoverSwitch.setChecked(false);
+                    } else {
+                        editorBackupId = choices.get(which - 1).id;
+                    }
+                    updateBackupRow();
+                })
+                .show();
     }
 
     // The key's hint says what the key does and whether the one typed fits:
@@ -5765,6 +5871,10 @@ public final class MainActivity extends Activity {
             Profile p = selectedProfile();
             String carriers = Profile.carriersLabel(this, Mobile.currentTransports(),
                     p != null && p.stream ? p.transportType : "");
+            if (OpenFluxTunnelService.isBackupActive()) {
+                String badge = getString(R.string.failover_backup_badge);
+                carriers = carriers.isEmpty() ? badge : carriers + " · " + badge;
+            }
             speedView.setText("↑ " + OpenFluxTunnelService.formatSpeed(this, sentPerSec)
                     + "   ↓ " + OpenFluxTunnelService.formatSpeed(this, receivedPerSec)
                     + (carriers.isEmpty() ? "" : "\n" + carriers));

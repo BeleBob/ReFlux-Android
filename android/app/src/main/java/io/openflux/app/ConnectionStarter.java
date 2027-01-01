@@ -39,6 +39,40 @@ final class ConnectionStarter {
         return "exit".equals(prefs.getString("connection_mode", "tunnel"));
     }
 
+    // The intent that starts the tunnel with this profile, the same way for
+    // the app's own connect button and for automatic failover (including the
+    // DNS server and MTU from the settings).
+    static Intent tunnelIntent(Context context, Profile profile) {
+        SharedPreferences prefs = context.getSharedPreferences(MainActivity.SETTINGS_PREFS_NAME, Context.MODE_PRIVATE);
+        Intent intent = new Intent(context, OpenFluxTunnelService.class);
+        intent.setAction(OpenFluxTunnelService.ACTION_START);
+        profile.putConnectionExtras(intent, new ScriptStore(context));
+        intent.putExtra(OpenFluxTunnelService.EXTRA_DNS_SERVER, prefs.getString("dns_server", ""));
+        intent.putExtra(OpenFluxTunnelService.EXTRA_MTU, prefs.getInt("mtu", 1400));
+        return intent;
+    }
+
+    // Why p cannot start as a tunnel profile, or null when it is complete
+    // enough (the checks startConnection and the tunnel service make, also
+    // used to validate the failover backup before switching to it).
+    static String problem(Context context, Profile p) {
+        if (p == null) return context.getString(R.string.failover_profile_missing);
+        String scriptProblem = p.scriptProblem(context, new ScriptStore(context));
+        if (scriptProblem != null) return scriptProblem;
+        if (p.stream) return context.getString(R.string.failover_stream_not_allowed);
+        if (!p.encryptionSecret.isEmpty() && p.encryptionSecret.length() < 16) {
+            return context.getString(R.string.err_short_secret);
+        }
+        if (p.session && p.encryptionSecret.length() < 16) {
+            return context.getString(R.string.session_needs_secret);
+        }
+        String url = p.documentUrl == null ? "" : p.documentUrl;
+        if (!"oneme".equals(p.transportType) && !"script".equals(p.transportType) && url.isEmpty()) {
+            return context.getString(R.string.err_bad_doc_url);
+        }
+        return null;
+    }
+
     private static Profile selectedProfile(Context context) {
         ProfileStore store = new ProfileStore(new SecureSettings(context));
         long selectedId = store.getSelectedId();
@@ -79,12 +113,7 @@ final class ConnectionStarter {
             }
             context.startForegroundService(intent);
         } else {
-            Intent intent = new Intent(context, OpenFluxTunnelService.class);
-            intent.setAction(OpenFluxTunnelService.ACTION_START);
-            selected.putConnectionExtras(intent, new ScriptStore(context));
-            intent.putExtra(OpenFluxTunnelService.EXTRA_DNS_SERVER, prefs.getString("dns_server", ""));
-            intent.putExtra(OpenFluxTunnelService.EXTRA_MTU, prefs.getInt("mtu", 1400));
-            context.startForegroundService(intent);
+            context.startForegroundService(tunnelIntent(context, selected));
         }
         return true;
     }

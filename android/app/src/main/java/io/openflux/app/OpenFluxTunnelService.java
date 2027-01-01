@@ -56,6 +56,7 @@ public final class OpenFluxTunnelService extends VpnService {
     public static final String EXTRA_SESSION_TRANSPORTS = "session_transports";
     public static final String EXTRA_STREAM = "stream";
     public static final String EXTRA_TELEMOST_PARK_LAST = "telemost_park_last";
+    public static final String EXTRA_PROFILE_ID = "profile_id";
 
     private static final String CHANNEL_ID = "openflux_tunnel";
     private static final int NOTIFICATION_ID = 7;
@@ -66,6 +67,11 @@ public final class OpenFluxTunnelService extends VpnService {
     // and recreated (low memory, long time away) while this foreground
     // service keeps running, and the uptime shown on Home must survive that.
     private static volatile long connectedAtMillis;
+    // The profile actually running now (primary or its backup), not the
+    // selected profile: a picked-but-not-started profile must not confuse
+    // failover or the server's configuration offers.
+    private static volatile long activeProfileId;
+    private static volatile boolean backupActive;
 
     private final ExecutorService workers = Executors.newFixedThreadPool(3);
     private final Object outputLock = new Object();
@@ -129,6 +135,8 @@ public final class OpenFluxTunnelService extends VpnService {
     // restartWith starts the service from inside: the growing pause must
     // survive it.
     private boolean restartingInternally;
+    // Automatic switch to the profile's backup (FailoverController).
+    private FailoverController failover;
     private static final long KILL_SWITCH_GRACE_MS = 30_000;
     // No Session for this long (while the tunnel is up) and the tunnel is
     // brought up again; each fruitless attempt adds SESSION_RESTART_MS to
@@ -164,7 +172,9 @@ public final class OpenFluxTunnelService extends VpnService {
             String speeds = "↑ " + formatSpeed(OpenFluxTunnelService.this, sentPerSec) + "   ↓ " + formatSpeed(OpenFluxTunnelService.this, receivedPerSec);
             // The carrier traffic goes through right now; follows failover.
             String carrier = Profile.carriersLabel(OpenFluxTunnelService.this, Mobile.currentTransports(), streamType);
-            updateNotification(carrier.isEmpty() ? speeds : speeds + " · " + carrier);
+            String text = carrier.isEmpty() ? speeds : speeds + " · " + carrier;
+            if (backupActive) text += " · " + getString(R.string.failover_backup_badge);
+            updateNotification(text);
         }
     };
 
@@ -192,79 +202,84 @@ public final class OpenFluxTunnelService extends VpnService {
                     finally { awaitingCaptcha.set(false); }
                 }).start();
             }
+            boolean failoverSwitched = false;
             if (running && !standby) {
                 boolean connected = Mobile.isConnected();
-                if (!connected) {
-                    long now = SystemClock.elapsedRealtime();
-                    sessionUpSinceMs = 0L;
-                    if (disconnectedSinceMs == 0L) disconnectedSinceMs = now;
-                    boolean killSwitch = getSharedPreferences(MainActivity.SETTINGS_PREFS_NAME, MODE_PRIVATE)
-                            .getBoolean("kill_switch", true);
-                    if (!killSwitch && now - disconnectedSinceMs >= KILL_SWITCH_GRACE_MS) {
-                        lastError = getString(R.string.tunnel_reconnect_failed);
-                        stopTunnel();
-                        return;
-                    }
-                    if (Status.CONNECTED.equals(status)) {
-                        status = Status.CONNECTING;
-                    }
-                    lastError = killSwitch
-                            ? getString(R.string.tunnel_killswitch_reconnecting)
-                            : getString(R.string.transport_reconnecting);
-                    // A Session that died does not always come back on its
-                    // own: its hellos go into carriers whose far side is not
-                    // there any more (a node restarted, the documents moved),
-                    // and with the kill switch on that is a tunnel that
-                    // blocks everything and never recovers. Bring the tunnel
-                    // up again after sessionRestartPauseMs, and wait longer
-                    // each time it does not help. A check the person is
-                    // solving needs the session it arrived on: restarting now
-                    // would throw it away, and the count starts afresh after it.
-                    // The board is the out-of-band path: read it while the
-                    // tunnel cannot carry anything (once a minute).
-                    if (active) checkBoard();
-                    if (active && (awaitingCaptcha.get() || checkPending())) {
-                        sessionDownSinceMs = 0L;
-                    } else if (active && connectedAtMillis != 0L && tunnel != null) {
-                        // Only an established tunnel is restarted here: during
-                        // the initial CONNECTING (and a start after an internal
-                        // restart) startTunnel keeps its own retry loop, and
-                        // restarting it would cut a working attempt short.
-                        if (sessionDownSinceMs == 0L) {
-                            sessionDownSinceMs = now;
-                        } else if (now - sessionDownSinceMs >= sessionRestartPauseMs && lastStart != null) {
-                            final long down = (now - sessionDownSinceMs) / 1000;
-                            sessionDownSinceMs = now;
-                            sessionRestartPauseMs = Math.min(sessionRestartPauseMs + SESSION_RESTART_MS, SESSION_RESTART_MAX_MS);
-                            LogBuffer.add("[ANDROID] " + getString(R.string.log_session_restarted, down));
-                            Intent next = new Intent(lastStart);
-                            notificationHandler.post(() -> {
-                                restartWith(next);
-                                lastError = getString(R.string.tunnel_session_restarted);
-                            });
+                long now = SystemClock.elapsedRealtime();
+                boolean suppressed = awaitingCaptcha.get() || checkPending();
+                failoverSwitched = failover != null && failover.tick(now, connected, suppressed);
+                if (!failoverSwitched) {
+                    if (!connected) {
+                        sessionUpSinceMs = 0L;
+                        if (disconnectedSinceMs == 0L) disconnectedSinceMs = now;
+                        boolean killSwitch = getSharedPreferences(MainActivity.SETTINGS_PREFS_NAME, MODE_PRIVATE)
+                                .getBoolean("kill_switch", true);
+                        if (!killSwitch && now - disconnectedSinceMs >= KILL_SWITCH_GRACE_MS) {
+                            lastError = getString(R.string.tunnel_reconnect_failed);
+                            stopTunnel();
+                            return;
+                        }
+                        if (Status.CONNECTED.equals(status)) {
+                            status = Status.CONNECTING;
+                        }
+                        lastError = killSwitch
+                                ? getString(R.string.tunnel_killswitch_reconnecting)
+                                : getString(R.string.transport_reconnecting);
+                        // A Session that died does not always come back on its
+                        // own: its hellos go into carriers whose far side is not
+                        // there any more (a node restarted, the documents moved),
+                        // and with the kill switch on that is a tunnel that
+                        // blocks everything and never recovers. Bring the tunnel
+                        // up again after sessionRestartPauseMs, and wait longer
+                        // each time it does not help. A check the person is
+                        // solving needs the session it arrived on: restarting now
+                        // would throw it away, and the count starts afresh after it.
+                        // The board is the out-of-band path: read it while the
+                        // tunnel cannot carry anything (once a minute).
+                        if (active) checkBoard();
+                        if (active && (awaitingCaptcha.get() || checkPending())) {
+                            sessionDownSinceMs = 0L;
+                        } else if (active && connectedAtMillis != 0L && tunnel != null) {
+                            // Only an established tunnel is restarted here: during
+                            // the initial CONNECTING (and a start after an internal
+                            // restart) startTunnel keeps its own retry loop, and
+                            // restarting it would cut a working attempt short.
+                            if (sessionDownSinceMs == 0L) {
+                                sessionDownSinceMs = now;
+                            } else if (now - sessionDownSinceMs >= sessionRestartPauseMs && lastStart != null) {
+                                final long down = (now - sessionDownSinceMs) / 1000;
+                                sessionDownSinceMs = now;
+                                sessionRestartPauseMs = Math.min(sessionRestartPauseMs + SESSION_RESTART_MS, SESSION_RESTART_MAX_MS);
+                                LogBuffer.add("[ANDROID] " + getString(R.string.log_session_restarted, down));
+                                Intent next = new Intent(lastStart);
+                                notificationHandler.post(() -> {
+                                    restartWith(next);
+                                    lastError = getString(R.string.tunnel_session_restarted);
+                                });
+                            }
+                        } else {
+                            sessionDownSinceMs = 0L;
                         }
                     } else {
+                        disconnectedSinceMs = 0L;
                         sessionDownSinceMs = 0L;
-                    }
-                } else {
-                    disconnectedSinceMs = 0L;
-                    sessionDownSinceMs = 0L;
-                    // A Session that stays up for a while is a healthy tunnel:
-                    // the next failure starts from the short pause again.
-                    if (sessionUpSinceMs == 0L) {
-                        sessionUpSinceMs = SystemClock.elapsedRealtime();
-                    } else if (SystemClock.elapsedRealtime() - sessionUpSinceMs >= SESSION_HEALTHY_MS) {
-                        sessionRestartPauseMs = SESSION_RESTART_MS;
-                    }
-                    if (Status.CONNECTING.equals(status) && active) {
-                        status = Status.CONNECTED;
-                        lastError = getString(R.string.transport_restored);
+                        // A Session that stays up for a while is a healthy tunnel:
+                        // the next failure starts from the short pause again.
+                        if (sessionUpSinceMs == 0L) {
+                            sessionUpSinceMs = now;
+                        } else if (now - sessionUpSinceMs >= SESSION_HEALTHY_MS) {
+                            sessionRestartPauseMs = SESSION_RESTART_MS;
+                        }
+                        if (Status.CONNECTING.equals(status) && active) {
+                            status = Status.CONNECTED;
+                            lastError = getString(R.string.transport_restored);
+                        }
                     }
                 }
             }
-            if (running && active && !standby) checkConfigOffer();
-            if (running && active && !standby && Mobile.isConnected()) checkTunnel();
-            if (running && active && !standby && Mobile.isConnected()) checkExtraChannels();
+            if (running && active && !standby && !failoverSwitched) checkConfigOffer();
+            if (running && active && !standby && !failoverSwitched && Mobile.isConnected()) checkTunnel();
+            if (running && active && !standby && !failoverSwitched && Mobile.isConnected()) checkExtraChannels();
         }
     };
 
@@ -297,6 +312,7 @@ public final class OpenFluxTunnelService extends VpnService {
                 // A missed screen-on broadcast: wake and resume the 1 s pace.
                 Mobile.wake();
                 standby = false;
+                if (failover != null) failover.onScreenOn(now);
             } else if (!screenOn && !standby && now >= standbyHoldUntil) {
                 enterStandby();
             }
@@ -336,6 +352,7 @@ public final class OpenFluxTunnelService extends VpnService {
     private void onScreenOn() {
         if (!screenInteractive()) return;
         wakeCore(true);
+        if (failover != null) failover.onScreenOn(SystemClock.elapsedRealtime());
     }
 
     private void onScreenOff() {
@@ -347,6 +364,40 @@ public final class OpenFluxTunnelService extends VpnService {
     private void onNetworkChanged() {
         wakeCore(false);
         standbyHoldUntil = SystemClock.elapsedRealtime() + STANDBY_HOLD_MS;
+        if (failover != null) failover.onNetworkChanged(SystemClock.elapsedRealtime());
+    }
+
+    // The service side of FailoverController: profile lookup, completeness
+    // checks and the actual restart with an intent built the same way as the
+    // connect button (ConnectionStarter.tunnelIntent).
+    private FailoverController.Host failoverHost() {
+        return new FailoverController.Host() {
+            @Override public String problem(long profileId) {
+                Profile p = new ProfileStore(new SecureSettings(OpenFluxTunnelService.this)).byId(profileId);
+                return ConnectionStarter.problem(OpenFluxTunnelService.this, p);
+            }
+
+            @Override public void warnInvalid(int target, long profileId, String problem) {
+                String word = target == FailoverController.BACKUP ? "backup" : "primary";
+                LogBuffer.add("[FAILOVER] " + word + " invalid: " + problem);
+                lastError = getString(target == FailoverController.BACKUP
+                        ? R.string.failover_backup_invalid : R.string.failover_primary_invalid, problem);
+            }
+
+            @Override public boolean switchTo(int target, long profileId, long now) {
+                Profile p = new ProfileStore(new SecureSettings(OpenFluxTunnelService.this)).byId(profileId);
+                if (p == null) return false;
+                Intent next = ConnectionStarter.tunnelIntent(OpenFluxTunnelService.this, p);
+                activeProfileId = profileId;
+                backupActive = target == FailoverController.BACKUP;
+                notificationHandler.post(() -> restartWith(next));
+                return true;
+            }
+
+            @Override public void log(String line) {
+                LogBuffer.add(line);
+            }
+        };
     }
 
     public static boolean isRunning() { return running; }
@@ -355,6 +406,8 @@ public final class OpenFluxTunnelService extends VpnService {
     public static long getConnectedAtMillis() { return connectedAtMillis; }
     public static long getSentPerSec() { return sentPerSec; }
     public static long getReceivedPerSec() { return receivedPerSec; }
+    public static long getActiveProfileId() { return activeProfileId; }
+    public static boolean isBackupActive() { return backupActive; }
 
     // Package-private so MainActivity's Home screen can format the same
     // numbers this service already tracks (getSentPerSec/getReceivedPerSec).
@@ -397,6 +450,7 @@ public final class OpenFluxTunnelService extends VpnService {
 
     @Override public void onCreate() {
         super.onCreate();
+        failover = new FailoverController(failoverHost());
         screenReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 String action = intent == null ? null : intent.getAction();
@@ -454,8 +508,11 @@ public final class OpenFluxTunnelService extends VpnService {
         // startForeground() right away - any early stopSelf() before that
         // (e.g. on a validation error below) would otherwise crash the app
         // with ForegroundServiceDidNotStartInTimeException.
+        if (!restartingInternally) backupActive = false;
         createNotificationChannel();
-        shownNotification = getString(R.string.status_connecting);
+        String connecting = getString(R.string.status_connecting);
+        if (backupActive) connecting += " · " + getString(R.string.failover_backup_badge);
+        shownNotification = connecting;
         startForeground(NOTIFICATION_ID, notification(shownNotification));
 
         String transportTypeExtra = intent == null ? null : intent.getStringExtra(EXTRA_TRANSPORT_TYPE);
@@ -465,6 +522,7 @@ public final class OpenFluxTunnelService extends VpnService {
         sessionTransports = sessionExtra == null ? "" : sessionExtra;
         boolean stream = intent != null && intent.getBooleanExtra(EXTRA_STREAM, false);
         streamType = stream ? transportType : "";
+        activeProfileId = intent == null ? 0L : intent.getLongExtra(EXTRA_PROFILE_ID, 0L);
         telemostParkLast = intent == null ? 0 : Math.max(0, intent.getIntExtra(EXTRA_TELEMOST_PARK_LAST, 0));
         // MAX takes a token; Cups.online and Avito Code a base64 room code,
         // checked by the core.
@@ -504,6 +562,19 @@ public final class OpenFluxTunnelService extends VpnService {
             return START_NOT_STICKY;
         }
         int mtu = Math.max(576, Math.min(1500, intent.getIntExtra(EXTRA_MTU, 1400)));
+
+        if (!restartingInternally) {
+            ProfileStore store = new ProfileStore(new SecureSettings(this));
+            Profile p = activeProfileId != 0 ? store.byId(activeProfileId) : null;
+            if (p == null && activeProfileId == 0) {
+                p = store.byId(store.getSelectedId());
+                if (p != null) activeProfileId = p.id;
+            }
+            boolean auto = p != null && p.autoFailover && p.backupId != 0 && p.backupId != p.id
+                    && !stream && !ConnectionStarter.isProxyMode(this) && !ConnectionStarter.isExitMode(this);
+            failover.reset(SystemClock.elapsedRealtime(), auto, p != null ? p.id : 0, auto ? p.backupId : 0);
+            backupActive = false;
+        }
 
         active = true;
         running = true;
@@ -785,6 +856,9 @@ public final class OpenFluxTunnelService extends VpnService {
         closeTunnel();
         stopCore();
         running = false;
+        if (failover != null) failover.clear();
+        backupActive = false;
+        activeProfileId = 0L;
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
@@ -809,9 +883,9 @@ public final class OpenFluxTunnelService extends VpnService {
         if (boardCheckedAt != 0 && now - boardCheckedAt < BOARD_CHECK_EVERY_MS) return;
         ProfileStore store = new ProfileStore(new SecureSettings(this));
         List<Profile> profiles = store.load();
-        long selected = store.getSelectedId();
+        long runningId = activeProfileId != 0 ? activeProfileId : store.getSelectedId();
         Profile profile = null;
-        for (Profile p : profiles) if (p.id == selected) profile = p;
+        for (Profile p : profiles) if (p.id == runningId) profile = p;
         if (profile == null || !profile.hasBoard() || profile.encryptionSecret.isEmpty()) return;
         boardCheckedAt = now;
         if (!checkingBoard.compareAndSet(false, true)) return;
@@ -832,10 +906,10 @@ public final class OpenFluxTunnelService extends VpnService {
         if (!result.applied) return;
         ProfileStore store = new ProfileStore(new SecureSettings(this));
         List<Profile> profiles = store.load();
-        long selected = store.getSelectedId();
+        long runningId = activeProfileId != 0 ? activeProfileId : store.getSelectedId();
         Intent started = lastStart;
         for (Profile p : profiles) {
-            if (p.id != selected || started == null) continue;
+            if (p.id != runningId || started == null) continue;
             Intent next = new Intent(started);
             p.putConnectionExtras(next, new ScriptStore(this));
             notificationHandler.post(() -> {
@@ -861,9 +935,9 @@ public final class OpenFluxTunnelService extends VpnService {
         long version = o.getLong("version");
         ProfileStore store = new ProfileStore(new SecureSettings(this));
         List<Profile> profiles = store.load();
-        long selected = store.getSelectedId();
+        long runningId = activeProfileId != 0 ? activeProfileId : store.getSelectedId();
         Profile profile = null;
-        for (Profile p : profiles) if (p.id == selected) profile = p;
+        for (Profile p : profiles) if (p.id == runningId) profile = p;
         Intent started = lastStart;
         if (profile == null || started == null || version <= profile.configVersion) return;
         // The selected profile may not be the one running (picked while
@@ -1036,6 +1110,9 @@ public final class OpenFluxTunnelService extends VpnService {
         closeTunnel();
         stopCore();
         running = false;
+        if (failover != null) failover.clear();
+        backupActive = false;
+        activeProfileId = 0L;
         status = Status.STOPPED;
         lastError = "";
         connectedAtMillis = 0L;
@@ -1077,6 +1154,9 @@ public final class OpenFluxTunnelService extends VpnService {
         closeTunnel();
         stopCore();
         running = false;
+        if (failover != null) failover.clear();
+        backupActive = false;
+        activeProfileId = 0L;
         if (!Status.ERROR.equals(status) && !Status.REVOKED.equals(status)) status = Status.STOPPED;
         connectedAtMillis = 0L;
         workers.shutdownNow();
