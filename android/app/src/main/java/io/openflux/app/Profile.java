@@ -98,6 +98,23 @@ final class Profile {
         return parkLast && !encryptionSecret.isEmpty() ? TELEMOST_PARK_LAST_SEC : 0;
     }
 
+    // Carrier params of a classic profile as a JSON object. Only Telemost
+    // reads park_last; session profiles carry it in their transport specs.
+    String transportParamsJson() {
+        JSONObject params = new JSONObject();
+        if ("telemost".equals(transportType)) {
+            int seconds = parkLastSeconds();
+            if (seconds > 0) {
+                try {
+                    params.put("park_last", String.valueOf(seconds));
+                } catch (JSONException ignored) {
+                    // A string value always fits.
+                }
+            }
+        }
+        return params.length() == 0 ? "" : params.toString();
+    }
+
     // Whether a carrier of the profile is a mail.ru document, which needs
     // the person's mail.ru sign-in (MailruLogin).
     boolean hasMailru() {
@@ -314,7 +331,7 @@ final class Profile {
         intent.putExtra(OpenFluxTunnelService.EXTRA_MAX_TOKEN, maxToken);
         intent.putExtra(OpenFluxTunnelService.EXTRA_MAX_UID, maxUid);
         intent.putExtra(OpenFluxTunnelService.EXTRA_STREAM, stream);
-        intent.putExtra(OpenFluxTunnelService.EXTRA_TELEMOST_PARK_LAST, parkLastSeconds());
+        intent.putExtra(OpenFluxTunnelService.EXTRA_TRANSPORT_PARAMS, transportParamsJson());
         intent.putExtra(OpenFluxTunnelService.EXTRA_PROFILE_ID, id);
         String specs = "";
         if (session) {
@@ -339,9 +356,10 @@ final class Profile {
         JSONArray all = new JSONArray();
         Map<String, Integer> seen = new HashMap<>();
         String mainValue = "oneme".equals(transportType) ? maxToken : documentUrl;
-        all.put(spec(seen, transportType, mainValue, maxUid, priority, script(scripts, scriptId), settings));
+        int parkLast = parkLastSeconds();
+        all.put(spec(seen, transportType, mainValue, maxUid, priority, script(scripts, scriptId), settings, parkLast));
         for (Transport t : extraTransports) {
-            all.put(spec(seen, t.type, t.value, t.uid, t.priority, script(scripts, t.scriptId), t.settings));
+            all.put(spec(seen, t.type, t.value, t.uid, t.priority, script(scripts, t.scriptId), t.settings, parkLast));
         }
         JSONArray out = all;
         String ctx = context;
@@ -465,7 +483,7 @@ final class Profile {
     }
 
     private static JSONObject spec(Map<String, Integer> seen, String type, String value, String uid,
-            int priority, ScriptStore.Script script, JSONObject saved) throws JSONException {
+            int priority, ScriptStore.Script script, JSONObject saved, int parkLastSeconds) throws JSONException {
         int n = seen.containsKey(type) ? seen.get(type) + 1 : 1;
         seen.put(type, n);
         JSONObject params = new JSONObject();
@@ -490,6 +508,9 @@ final class Profile {
             }
         } else {
             url = value;
+        }
+        if ("telemost".equals(type) && parkLastSeconds > 0) {
+            params.put("park_last", String.valueOf(parkLastSeconds));
         }
         return new JSONObject()
                 .put("name", n == 1 ? type : type + "-" + n)
