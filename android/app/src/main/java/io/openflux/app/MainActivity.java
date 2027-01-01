@@ -240,6 +240,7 @@ public final class MainActivity extends Activity {
     private String editorMaxUid = "";
     private boolean editorSession;
     private boolean editorStream;
+    private boolean editorParkLast;
     // The main carrier's JS transport and its saved settings ("script" type).
     private String editorScriptId = "";
     private JSONObject editorSettings = new JSONObject();
@@ -252,6 +253,7 @@ public final class MainActivity extends Activity {
     private int editorPriority = 50;
     private final List<Profile.Transport> editorExtras = new ArrayList<>();
     private View sessionFieldsContainer;
+    private View parkLastRow;
     private View codecSection;
     private View urlField;
     private TextView encryptionHintView;
@@ -1407,6 +1409,7 @@ public final class MainActivity extends Activity {
         editorMaxUid = existing != null ? existing.maxUid : "";
         editorSession = existing != null && existing.session;
         editorStream = existing != null && existing.stream;
+        editorParkLast = existing != null && existing.parkLast;
         editorScriptId = existing != null ? existing.scriptId : "";
         editorSettings = Profile.copyOf(existing != null ? existing.settings : null);
         editorPriority = existing != null ? existing.priority : 50;
@@ -1488,6 +1491,7 @@ public final class MainActivity extends Activity {
         target.scriptId = mainScript ? editorScriptId : "";
         target.settings = mainScript ? Profile.copyOf(editorSettings) : new JSONObject();
         target.stream = editorStream;
+        target.parkLast = editorParkLast;
         target.priority = mainPriority;
         target.extraTransports.clear();
         for (Profile.Transport t : editorExtras) target.extraTransports.add(t.copy());
@@ -3356,6 +3360,18 @@ public final class MainActivity extends Activity {
         section.addView(transportTypeLabel, transportTypeLabelParams);
         section.addView(buildTransportTypeSelector(), matchWrap());
 
+        Switch parkLastSwitch = settingSwitch(R.drawable.ic_power, getString(R.string.telemost_park_last),
+                getString(R.string.telemost_park_last_detail), editorParkLast);
+        parkLastSwitch.setOnCheckedChangeListener((button, checked) -> {
+            tap(button);
+            editorParkLast = checked;
+        });
+        parkLastRow = (View) parkLastSwitch.getTag();
+        LinearLayout.LayoutParams parkLastParams = matchWrap();
+        parkLastParams.topMargin = dp(10);
+        section.addView(parkLastRow, parkLastParams);
+        updateParkLastRow();
+
         LinearLayout.LayoutParams maxFieldsParams = matchWrap();
         maxFieldsParams.topMargin = dp(8);
         maxFieldsContainer = buildMaxFields(existing);
@@ -3585,6 +3601,7 @@ public final class MainActivity extends Activity {
             sessionFieldsContainer.setVisibility(editorSession ? View.VISIBLE : View.GONE);
         }
         if (codecSection != null) codecSection.setVisibility(editorSession || editorStream ? View.GONE : View.VISIBLE);
+        updateParkLastRow();
         if (encryptionSection != null) encryptionSection.setVisibility(editorStream ? View.GONE : View.VISIBLE);
         if (streamHintView != null) streamHintView.setVisibility(editorStream ? View.VISIBLE : View.GONE);
         setFloatingLabel(urlInput, editorValueLabel());
@@ -3592,6 +3609,19 @@ public final class MainActivity extends Activity {
         setFloatingLabel(encryptionInput, editorSession
                 ? getString(R.string.e2e_key) : getString(R.string.e2e_key_optional));
         updateEncryptionHint();
+    }
+
+    // The Telemost idle park option is shown only when the profile has a
+    // Telemost carrier: the main one or, in Session mode, an extra one.
+    private boolean editorHasTelemost() {
+        if ("telemost".equals(editorTransportType)) return true;
+        if (!editorSession) return false;
+        for (Profile.Transport t : editorExtras) if ("telemost".equals(t.type)) return true;
+        return false;
+    }
+
+    private void updateParkLastRow() {
+        if (parkLastRow != null) parkLastRow.setVisibility(editorHasTelemost() ? View.VISIBLE : View.GONE);
     }
 
     // The key's hint says what the key does and whether the one typed fits:
@@ -3673,6 +3703,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshExtras() {
+        updateParkLastRow();
         if (extrasList == null) return;
         extrasList.removeAllViews();
         for (Profile.Transport t : editorExtras) {
@@ -3926,6 +3957,7 @@ public final class MainActivity extends Activity {
         if (!scriptId.equals(editorScriptId)) editorSettings = new JSONObject();
         editorScriptId = scriptId;
         editorTransportType = type;
+        updateParkLastRow();
         updateScriptSettingsButton();
         if (maxFieldsContainer != null) {
             maxFieldsContainer.setVisibility("oneme".equals(editorTransportType) ? View.VISIBLE : View.GONE);

@@ -54,6 +54,11 @@ final class Profile {
     // mail.ru account): the other carriers connect alone. Not part of the
     // connection, so a new configuration from the server keeps it.
     boolean noMailru;
+    // Park the Telemost last lane after five minutes without data (the
+    // core's park_last parameter); off by default. The core also wakes a
+    // parked lane from Send (WakeOnData), so the first packet brings it
+    // back. Needs an encryption key, which makes the carrier a Session.
+    boolean parkLast;
     // The channel's board (an invite brought them): the server leaves the
     // config there, and the app reads it without a Session when the tunnel
     // will not come up. serverKey is the server's ed25519 public key.
@@ -78,6 +83,14 @@ final class Profile {
     // Whether the profile can leave a report on its up board.
     boolean hasBoardUp() {
         return !boardUp.isEmpty() && !channelID.isEmpty() && !encryptionSecret.isEmpty();
+    }
+
+    static final int TELEMOST_PARK_LAST_SEC = 300;
+
+    // The core's park_last parameter in seconds: 0 leaves it off, including
+    // for a profile without a key (no Session to wake the lane from Send).
+    int parkLastSeconds() {
+        return parkLast && !encryptionSecret.isEmpty() ? TELEMOST_PARK_LAST_SEC : 0;
     }
 
     // Whether a carrier of the profile is a mail.ru document, which needs
@@ -152,6 +165,7 @@ final class Profile {
         o.put("settings", settings);
         o.put("configVersion", configVersion);
         o.put("noMailru", noMailru);
+        o.put("parkLast", parkLast);
         if (!board.isEmpty()) {
             o.put("board", board);
             o.put("channelID", channelID);
@@ -195,6 +209,7 @@ final class Profile {
         p.settings = copyOf(o.optJSONObject("settings"));
         p.configVersion = o.optLong("configVersion", 0);
         p.noMailru = o.optBoolean("noMailru", false);
+        p.parkLast = o.optBoolean("parkLast", false);
         p.board = o.optString("board", "");
         p.channelID = o.optString("channelID", "");
         p.serverKey = o.optString("serverKey", "");
@@ -290,6 +305,7 @@ final class Profile {
         intent.putExtra(OpenFluxTunnelService.EXTRA_MAX_TOKEN, maxToken);
         intent.putExtra(OpenFluxTunnelService.EXTRA_MAX_UID, maxUid);
         intent.putExtra(OpenFluxTunnelService.EXTRA_STREAM, stream);
+        intent.putExtra(OpenFluxTunnelService.EXTRA_TELEMOST_PARK_LAST, parkLastSeconds());
         String specs = "";
         if (session) {
             try {

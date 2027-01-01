@@ -65,6 +65,7 @@ final class ExtraChannels {
     static String start(Context context, Profile p) {
         String id = String.valueOf(p.id);
         try {
+            Mobile.setTelemostParkLast(p.parkLastSeconds());
             String r = p.session
                     ? Mobile.startExtraSession(id, p.sessionTransportsJson(new ScriptStore(context)), p.encryptionSecret)
                     : Mobile.startExtra(id, p.transportType, p.documentUrl, p.encryptionSecret, p.codec, p.maxToken, p.maxUid);

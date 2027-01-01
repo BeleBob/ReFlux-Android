@@ -288,6 +288,8 @@
     <string name="mailru_link">Mail.ru document link</string>
     <string name="cups_code">Cups.online room code (base64)</string>
     <string name="avito_code">Avito Code room code (base64)</string>
+    <string name="telemost_park_last">Telemost: park the last lane when idle</string>
+    <string name="telemost_park_last_detail">Saves battery and traffic: after 5 minutes without data the lane leaves the room and comes back on the first packet (needs an encryption key)</string>
     <string name="telemost_link">Telemost meeting link (telemost.yandex.ru/j/…)</string>
     <string name="vyandex_link">Yandex document link (Volga)</string>
     <string name="yandex_link">Yandex document link</string>
