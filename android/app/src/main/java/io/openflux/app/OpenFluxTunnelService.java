@@ -145,7 +145,7 @@ public final class OpenFluxTunnelService extends VpnService {
     private static final long SESSION_RESTART_MAX_MS = 5 * 60_000;
     // A Session up this long is a healthy tunnel: the pause goes back to
     // SESSION_RESTART_MS.
-    private static final long SESSION_HEALTHY_MS = 2 * 60_000;
+    private static final long SESSION_HEALTHY_MS = FailoverController.HEALTHY_MS;
     // Pauses between attempts to bring the tunnel up (startTunnel).
     private static final long CONNECT_RETRY_MIN_MS = 2_000;
     private static final long CONNECT_RETRY_MAX_MS = 60_000;
@@ -214,7 +214,8 @@ public final class OpenFluxTunnelService extends VpnService {
                         if (disconnectedSinceMs == 0L) disconnectedSinceMs = now;
                         boolean killSwitch = getSharedPreferences(MainActivity.SETTINGS_PREFS_NAME, MODE_PRIVATE)
                                 .getBoolean("kill_switch", true);
-                        if (!killSwitch && now - disconnectedSinceMs >= KILL_SWITCH_GRACE_MS) {
+                        boolean failoverHolds = failover != null && failover.holdsKillSwitch();
+                        if (!killSwitch && !failoverHolds && now - disconnectedSinceMs >= KILL_SWITCH_GRACE_MS) {
                             lastError = getString(R.string.tunnel_reconnect_failed);
                             stopTunnel();
                             return;

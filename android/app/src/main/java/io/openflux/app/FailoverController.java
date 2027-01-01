@@ -25,7 +25,8 @@ final class FailoverController {
     static final long SESSION_LOSS_MS = 25_000;
     static final long CONNECT_TIMEOUT_MS = 60_000;
     static final long PROBE_CONNECT_TIMEOUT_MS = 25_000;
-    // Same as SESSION_HEALTHY_MS in OpenFluxTunnelService.
+    // A healthy session for this long confirms a failback probe; the
+    // service uses the same value as SESSION_HEALTHY_MS.
     static final long HEALTHY_MS = 120_000;
     static final long FAILBACK_FIRST_MS = 30 * 60_000L;
     static final long FAILBACK_MAX_MS = 4 * 60 * 60_000L;
@@ -98,6 +99,22 @@ final class FailoverController {
         nextProbeAt = 0;
         failedSwitches = 0;
         restarts.clear();
+        // Validate the backup up front so an incomplete one behaves like
+        // failover being off (the kill-switch watchdog stays as before) and
+        // the warning is shown once, not on every failed connect tick.
+        if (this.enabled) validateTarget(BACKUP);
+    }
+
+    private void validateTarget(int target) {
+        long id = target == BACKUP ? backupId : primaryId;
+        if (id == 0) return;
+        if (target == BACKUP && backupBlocked) return;
+        if (target == PRIMARY && primaryBlocked) return;
+        String problem = host.problem(id);
+        if (problem == null || problem.isEmpty()) return;
+        if (target == BACKUP) backupBlocked = true;
+        else primaryBlocked = true;
+        host.warnInvalid(target, id, problem);
     }
 
     void clear() {
@@ -126,6 +143,15 @@ final class FailoverController {
 
     boolean isBackup() {
         return mode == BACKUP;
+    }
+
+    // Whether a kill-switch watchdog must leave the tunnel alone: automatic
+    // failover is on, not paused, and the other profile can still be tried
+    // (its profile has not been found incomplete). Disabled, paused or a
+    // blocked target keep the old watchdog behavior.
+    boolean holdsKillSwitch() {
+        if (!enabled || paused) return false;
+        return mode == BACKUP ? !primaryBlocked : !backupBlocked;
     }
 
     long activeProfileId() {
@@ -263,6 +289,10 @@ final class FailoverController {
         if (profileId == 0) return false;
         if (target == BACKUP && backupBlocked) return false;
         if (target == PRIMARY && primaryBlocked) return false;
+        while (!restarts.isEmpty() && now - restarts.peekFirst() >= RESTART_WINDOW_MS) {
+            restarts.pollFirst();
+        }
+        if (restarts.size() >= MAX_RESTARTS_PER_WINDOW) return false;
         String problem = host.problem(profileId);
         if (problem != null && !problem.isEmpty()) {
             host.warnInvalid(target, profileId, problem);
@@ -270,10 +300,6 @@ final class FailoverController {
             else primaryBlocked = true;
             return false;
         }
-        while (!restarts.isEmpty() && now - restarts.peekFirst() >= RESTART_WINDOW_MS) {
-            restarts.pollFirst();
-        }
-        if (restarts.size() >= MAX_RESTARTS_PER_WINDOW) return false;
         if (!host.switchTo(target, profileId, now)) return false;
         restarts.addLast(now);
         if (line != null) host.log(line);
@@ -308,6 +334,7 @@ final class FailoverController {
         backupBlocked = false;
         primaryBlocked = false;
         failbackIntervalMs = FAILBACK_FIRST_MS;
+        validateTarget(mode == BACKUP ? PRIMARY : BACKUP);
         if (mode == BACKUP) nextProbeAt = now;
     }
 
