@@ -12,6 +12,7 @@ import android.net.VpnService;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -152,7 +153,6 @@ public final class OpenFluxTunnelService extends VpnService {
             // The carrier traffic goes through right now; follows failover.
             String carrier = Profile.carriersLabel(OpenFluxTunnelService.this, Mobile.currentTransports(), streamType);
             updateNotification(carrier.isEmpty() ? speeds : speeds + " · " + carrier);
-            notificationHandler.postDelayed(this, 1000);
         }
     };
 
@@ -253,7 +253,30 @@ public final class OpenFluxTunnelService extends VpnService {
             if (running && active) checkConfigOffer();
             if (running && active && Mobile.isConnected()) checkTunnel();
             if (running && active && Mobile.isConnected()) checkExtraChannels();
-            notificationHandler.postDelayed(this, 2000);
+        }
+    };
+
+    // With the screen off nobody sees the notification, and waking the CPU
+    // every second for it drains the battery. One combined tick every 5 s
+    // runs the speed update (with LogBuffer.drain) and the health check; with
+    // the screen on they keep their 1 s and 2 s pace.
+    private static final long IDLE_TICK_MS = 5_000;
+    private volatile long lastHealthCheckAt;
+    private PowerManager powerManager;
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            long now = SystemClock.elapsedRealtime();
+            speedUpdater.run();
+            if (powerManager == null) powerManager = getSystemService(PowerManager.class);
+            boolean screenOn = powerManager == null || powerManager.isInteractive();
+            if (!screenOn || now - lastHealthCheckAt >= 2000) {
+                lastHealthCheckAt = now;
+                healthChecker.run();
+            }
+            if (running) {
+                notificationHandler.postDelayed(this, screenOn ? 1000 : IDLE_TICK_MS);
+            }
         }
     };
 
@@ -284,15 +307,13 @@ public final class OpenFluxTunnelService extends VpnService {
         lastProbeSent = 0L;
         lastProbeReceived = 0L;
         probeFailures = 0;
-        notificationHandler.removeCallbacks(speedUpdater);
-        notificationHandler.post(speedUpdater);
-        notificationHandler.removeCallbacks(healthChecker);
-        notificationHandler.postDelayed(healthChecker, 2000);
+        lastHealthCheckAt = SystemClock.elapsedRealtime();
+        notificationHandler.removeCallbacks(ticker);
+        notificationHandler.post(ticker);
     }
 
     private void stopSpeedUpdates() {
-        notificationHandler.removeCallbacks(speedUpdater);
-        notificationHandler.removeCallbacks(healthChecker);
+        notificationHandler.removeCallbacks(ticker);
         sentPerSec = 0;
         receivedPerSec = 0;
     }
