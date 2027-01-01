@@ -261,14 +261,15 @@ public final class OpenFluxTunnelService extends VpnService {
     // runs the speed update (with LogBuffer.drain) and the health check; with
     // the screen on they keep their 1 s and 2 s pace.
     private static final long IDLE_TICK_MS = 5_000;
-    private long lastHealthCheckAt;
+    private volatile long lastHealthCheckAt;
+    private PowerManager powerManager;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!running) return;
             long now = SystemClock.elapsedRealtime();
             speedUpdater.run();
-            PowerManager power = getSystemService(PowerManager.class);
-            boolean screenOn = power == null || power.isInteractive();
+            if (powerManager == null) powerManager = getSystemService(PowerManager.class);
+            boolean screenOn = powerManager == null || powerManager.isInteractive();
             if (!screenOn || now - lastHealthCheckAt >= 2000) {
                 lastHealthCheckAt = now;
                 healthChecker.run();
