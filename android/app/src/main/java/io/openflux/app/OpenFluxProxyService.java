@@ -57,6 +57,8 @@ public final class OpenFluxProxyService extends Service {
     // Session mode (Mobile.startSession): the profile's transport list as
     // JSON, or empty for the classic single-transport mode.
     private volatile String sessionTransports = "";
+    // park_last (seconds) for Telemost carriers of this profile; 0 is off.
+    private volatile int telemostParkLast;
     // Stream mode (Mobile.startStreamProxy, the PHP exit): its transport
     // type, or empty for the other modes.
     private volatile String streamType = "";
@@ -203,6 +205,7 @@ public final class OpenFluxProxyService extends Service {
         sessionTransports = sessionExtra == null ? "" : sessionExtra;
         boolean stream = intent != null && intent.getBooleanExtra(OpenFluxTunnelService.EXTRA_STREAM, false);
         streamType = stream ? transportType : "";
+        telemostParkLast = intent == null ? 0 : Math.max(0, intent.getIntExtra(OpenFluxTunnelService.EXTRA_TELEMOST_PARK_LAST, 0));
         // MAX takes a token; Cups.online and Avito Code a base64 room code,
         // checked by the core.
         boolean needsUrl = !"oneme".equals(transportType) && !"cupsonline".equals(transportType)
@@ -254,6 +257,7 @@ public final class OpenFluxProxyService extends Service {
     private String startCarrier(String transportType, String url, String encryptionSecret, String codec, String maxToken, String maxUid,
             String listen, String username, String password, String bypassDomains) {
         LogBuffer.applyCoreLevel(this);
+        Mobile.setTelemostParkLast(telemostParkLast);
         if (!streamType.isEmpty()) return Mobile.startStreamProxy(streamType, url, listen, username, password, bypassDomains);
         String specs = sessionTransports;
         return specs.isEmpty()

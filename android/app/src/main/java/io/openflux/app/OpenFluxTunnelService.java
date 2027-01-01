@@ -4,11 +4,16 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
@@ -50,6 +55,7 @@ public final class OpenFluxTunnelService extends VpnService {
     public static final String EXTRA_MAX_UID = "max_uid";
     public static final String EXTRA_SESSION_TRANSPORTS = "session_transports";
     public static final String EXTRA_STREAM = "stream";
+    public static final String EXTRA_TELEMOST_PARK_LAST = "telemost_park_last";
 
     private static final String CHANNEL_ID = "openflux_tunnel";
     private static final int NOTIFICATION_ID = 7;
@@ -101,6 +107,8 @@ public final class OpenFluxTunnelService extends VpnService {
     // Stream mode (Mobile.startStreamPacket, the PHP exit): its transport
     // type, or empty for the other modes.
     private volatile String streamType = "";
+    // park_last (seconds) for Telemost carriers of this profile; 0 is off.
+    private volatile int telemostParkLast;
     private volatile boolean active;
     private volatile ParcelFileDescriptor tunnel;
     private FileInputStream tunnelInput;
@@ -176,7 +184,7 @@ public final class OpenFluxTunnelService extends VpnService {
     // blocking network access indefinitely.
     private final Runnable healthChecker = new Runnable() {
         @Override public void run() {
-            if (running && checkPending() && awaitingCaptcha.compareAndSet(false, true)) {
+            if (running && !standby && checkPending() && awaitingCaptcha.compareAndSet(false, true)) {
                 // Captcha hit on a mid-session reconnect, not during the initial connect.
                 int session = generation.get();
                 new Thread(() -> {
@@ -184,7 +192,7 @@ public final class OpenFluxTunnelService extends VpnService {
                     finally { awaitingCaptcha.set(false); }
                 }).start();
             }
-            if (running) {
+            if (running && !standby) {
                 boolean connected = Mobile.isConnected();
                 if (!connected) {
                     long now = SystemClock.elapsedRealtime();
@@ -254,9 +262,9 @@ public final class OpenFluxTunnelService extends VpnService {
                     }
                 }
             }
-            if (running && active) checkConfigOffer();
-            if (running && active && Mobile.isConnected()) checkTunnel();
-            if (running && active && Mobile.isConnected()) checkExtraChannels();
+            if (running && active && !standby) checkConfigOffer();
+            if (running && active && !standby && Mobile.isConnected()) checkTunnel();
+            if (running && active && !standby && Mobile.isConnected()) checkExtraChannels();
         }
     };
 
@@ -267,13 +275,31 @@ public final class OpenFluxTunnelService extends VpnService {
     private static final long IDLE_TICK_MS = 5_000;
     private volatile long lastHealthCheckAt;
     private PowerManager powerManager;
+    // Standby (screen off / network asleep): the core pauses its idle
+    // keepalives and keeps reporting the last connected state, so the health
+    // checker must not touch the kill switch, the session restart timer or
+    // the probes. Wake on screen-on and on every network change.
+    private volatile boolean standby;
+    private long standbyHoldUntil;
+    // After a wake on a network change, give the Session time to reconnect
+    // (the health checker runs meanwhile) before the next screen-off tick
+    // can put it back into standby.
+    private static final long STANDBY_HOLD_MS = 30_000;
+    private BroadcastReceiver screenReceiver;
+    private ConnectivityManager.NetworkCallback networkCallback;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!running) return;
             long now = SystemClock.elapsedRealtime();
             speedUpdater.run();
-            if (powerManager == null) powerManager = getSystemService(PowerManager.class);
-            boolean screenOn = powerManager == null || powerManager.isInteractive();
+            boolean screenOn = screenInteractive();
+            if (screenOn && standby) {
+                // A missed screen-on broadcast: wake and resume the 1 s pace.
+                Mobile.wake();
+                standby = false;
+            } else if (!screenOn && !standby && now >= standbyHoldUntil) {
+                enterStandby();
+            }
             if (!screenOn || now - lastHealthCheckAt >= 2000) {
                 lastHealthCheckAt = now;
                 healthChecker.run();
@@ -283,6 +309,45 @@ public final class OpenFluxTunnelService extends VpnService {
             }
         }
     };
+
+    private boolean screenInteractive() {
+        if (powerManager == null) powerManager = getSystemService(PowerManager.class);
+        return powerManager == null || powerManager.isInteractive();
+    }
+
+    private void enterStandby() {
+        if (standby || !running || !active || screenInteractive()) return;
+        // Standby keeps the last connected state: only enter it while the
+        // tunnel is actually up, never in the middle of connecting.
+        if (!Status.CONNECTED.equals(status) || !Mobile.isConnected()) return;
+        Mobile.standby();
+        standby = true;
+    }
+
+    private void wakeCore(boolean refreshTicker) {
+        Mobile.wake();
+        standby = false;
+        if (refreshTicker && running) {
+            notificationHandler.removeCallbacks(ticker);
+            notificationHandler.post(ticker);
+        }
+    }
+
+    private void onScreenOn() {
+        if (!screenInteractive()) return;
+        wakeCore(true);
+    }
+
+    private void onScreenOff() {
+        if (screenInteractive()) return;
+        standbyHoldUntil = 0;
+        enterStandby();
+    }
+
+    private void onNetworkChanged() {
+        wakeCore(false);
+        standbyHoldUntil = SystemClock.elapsedRealtime() + STANDBY_HOLD_MS;
+    }
 
     public static boolean isRunning() { return running; }
     public static String getStatus() { return status; }
@@ -313,12 +378,14 @@ public final class OpenFluxTunnelService extends VpnService {
         lastProbeReceived = 0L;
         probeFailures = 0;
         lastHealthCheckAt = SystemClock.elapsedRealtime();
+        standbyHoldUntil = 0;
         notificationHandler.removeCallbacks(ticker);
         notificationHandler.post(ticker);
     }
 
     private void stopSpeedUpdates() {
         notificationHandler.removeCallbacks(ticker);
+        standby = false;
         sentPerSec = 0;
         receivedPerSec = 0;
     }
@@ -326,6 +393,50 @@ public final class OpenFluxTunnelService extends VpnService {
     // The app's language on Android before 13 (see Lang).
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(Lang.wrap(base));
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        screenReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                String action = intent == null ? null : intent.getAction();
+                if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                    onScreenOn();
+                } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                    onScreenOff();
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(screenReceiver, filter);
+        }
+        ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+        if (connectivity != null) {
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    notificationHandler.post(() -> onNetworkChanged());
+                }
+
+                @Override public void onLost(Network network) {
+                    notificationHandler.post(() -> {
+                        // Losing the old network while the screen is off
+                        // stays in standby; a new one wakes the Session.
+                        if (!screenInteractive() && standby) return;
+                        onNetworkChanged();
+                    });
+                }
+            };
+            try {
+                connectivity.registerDefaultNetworkCallback(networkCallback);
+            } catch (RuntimeException ignored) {
+                networkCallback = null;
+            }
+        }
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -354,6 +465,7 @@ public final class OpenFluxTunnelService extends VpnService {
         sessionTransports = sessionExtra == null ? "" : sessionExtra;
         boolean stream = intent != null && intent.getBooleanExtra(EXTRA_STREAM, false);
         streamType = stream ? transportType : "";
+        telemostParkLast = intent == null ? 0 : Math.max(0, intent.getIntExtra(EXTRA_TELEMOST_PARK_LAST, 0));
         // MAX takes a token; Cups.online and Avito Code a base64 room code,
         // checked by the core.
         boolean needsUrl = !"oneme".equals(transportType) && !"cupsonline".equals(transportType)
@@ -407,6 +519,7 @@ public final class OpenFluxTunnelService extends VpnService {
 
     private String startCarrier(String transportType, String url, String encryptionSecret, String codec, String maxToken, String maxUid) {
         LogBuffer.applyCoreLevel(this);
+        Mobile.setTelemostParkLast(telemostParkLast);
         if (!streamType.isEmpty()) return Mobile.startStreamPacket(streamType, url);
         // The routing settings for this start (the core reads them in Start).
         String routingError = RoutingSettings.apply(this, routingDnsUpstream);
@@ -947,6 +1060,17 @@ public final class OpenFluxTunnelService extends VpnService {
     }
 
     @Override public void onDestroy() {
+        if (screenReceiver != null) {
+            try { unregisterReceiver(screenReceiver); } catch (RuntimeException ignored) { }
+            screenReceiver = null;
+        }
+        if (networkCallback != null) {
+            ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+            if (connectivity != null) {
+                try { connectivity.unregisterNetworkCallback(networkCallback); } catch (RuntimeException ignored) { }
+            }
+            networkCallback = null;
+        }
         generation.incrementAndGet();
         active = false;
         stopSpeedUpdates();
