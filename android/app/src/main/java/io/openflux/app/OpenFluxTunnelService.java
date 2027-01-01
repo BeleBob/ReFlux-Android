@@ -75,16 +75,20 @@ public final class OpenFluxTunnelService extends VpnService {
     private static final long EXTRA_RETRY_MS = 15_000;
 
     // The internet check through the tunnel (checkTunnel): when nothing came
-    // in for PROBE_EVERY_MS, two addresses are fetched through the tunnel,
-    // one in Russia and one abroad; PROBE_FAILURES checks in a row with
-    // neither answering bring the tunnel up again.
+    // in for PROBE_EVERY_MS (first PROBE_IDLE_SHORT_MS of silence) or
+    // PROBE_EVERY_LONG_MS after that, two addresses are fetched through the
+    // tunnel, one in Russia and one abroad; PROBE_FAILURES checks in a row
+    // with neither answering bring the tunnel up again.
     private static final long PROBE_EVERY_MS = 3 * 60_000;
+    private static final long PROBE_EVERY_LONG_MS = 15 * 60_000;
+    private static final long PROBE_IDLE_SHORT_MS = 10 * 60_000;
     private static final long PROBE_RETRY_MS = 30_000;
     private static final int PROBE_FAILURES = 3;
     private static final String[] PROBE_URLS = {
             "http://ya.ru/", "http://connectivitycheck.gstatic.com/generate_204"};
     private final AtomicBoolean probing = new AtomicBoolean();
     private volatile long lastProbeAt;
+    private volatile long lastTrafficAt;
     private volatile long lastProbeSent;
     private volatile long lastProbeReceived;
     private volatile int probeFailures;
@@ -304,6 +308,7 @@ public final class OpenFluxTunnelService extends VpnService {
         disconnectedSinceMs = 0L;
         sessionDownSinceMs = 0L;
         lastProbeAt = 0L;
+        lastTrafficAt = SystemClock.elapsedRealtime();
         lastProbeSent = 0L;
         lastProbeReceived = 0L;
         probeFailures = 0;
@@ -827,19 +832,21 @@ public final class OpenFluxTunnelService extends VpnService {
     // not tear down a live TUN.
     private void checkTunnel() {
         long now = SystemClock.elapsedRealtime();
-        long wait = probeFailures > 0 ? PROBE_RETRY_MS : PROBE_EVERY_MS;
-        if (lastProbeAt == 0) lastProbeAt = now;
-        if (now - lastProbeAt < wait) return;
         long sent = bytesSent.get();
         long received = bytesReceived.get();
         if (received != lastProbeReceived || sent != lastProbeSent) {
             // Traffic either way: the tunnel works.
             lastProbeAt = now;
+            lastTrafficAt = now;
             lastProbeSent = sent;
             lastProbeReceived = received;
             probeFailures = 0;
             return;
         }
+        long wait = probeFailures > 0 ? PROBE_RETRY_MS
+                : now - lastTrafficAt >= PROBE_IDLE_SHORT_MS ? PROBE_EVERY_LONG_MS : PROBE_EVERY_MS;
+        if (lastProbeAt == 0) lastProbeAt = now;
+        if (now - lastProbeAt < wait) return;
         if (!probing.compareAndSet(false, true)) return;
         lastProbeAt = now;
         workers.execute(() -> {
@@ -855,8 +862,13 @@ public final class OpenFluxTunnelService extends VpnService {
                 JSONObject r = new JSONObject(Mobile.probeTunnel(url, 10_000));
                 if (r.optBoolean("ok")) {
                     probeFailures = 0;
-                    lastProbeSent = bytesSent.get();
-                    lastProbeReceived = bytesReceived.get();
+                    long sent = bytesSent.get();
+                    long received = bytesReceived.get();
+                    if (sent != lastProbeSent || received != lastProbeReceived) {
+                        lastTrafficAt = SystemClock.elapsedRealtime();
+                    }
+                    lastProbeSent = sent;
+                    lastProbeReceived = received;
                     return;
                 }
                 if (!r.optBoolean("unavailable")) unavailable = false;
@@ -872,6 +884,7 @@ public final class OpenFluxTunnelService extends VpnService {
             probeFailures = 0;
             lastProbeSent = sent;
             lastProbeReceived = received;
+            lastTrafficAt = SystemClock.elapsedRealtime();
             return;
         }
         if (++probeFailures < PROBE_FAILURES) return;
