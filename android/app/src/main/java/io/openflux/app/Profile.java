@@ -59,6 +59,11 @@ final class Profile {
     // parked lane from Send (WakeOnData), so the first packet brings it
     // back. Needs an encryption key, which makes the carrier a Session.
     boolean parkLast;
+    // Automatic failover: this profile's backup (another profile's id) and
+    // whether to switch to it when the primary stays down. Both are the
+    // person's choice; off by default and cleared when the backup is deleted.
+    long backupId;
+    boolean autoFailover;
     // The channel's board (an invite brought them): the server leaves the
     // config there, and the app reads it without a Session when the tunnel
     // will not come up. serverKey is the server's ed25519 public key.
@@ -166,6 +171,8 @@ final class Profile {
         o.put("configVersion", configVersion);
         o.put("noMailru", noMailru);
         o.put("parkLast", parkLast);
+        o.put("backupId", backupId);
+        o.put("autoFailover", autoFailover);
         if (!board.isEmpty()) {
             o.put("board", board);
             o.put("channelID", channelID);
@@ -210,6 +217,8 @@ final class Profile {
         p.configVersion = o.optLong("configVersion", 0);
         p.noMailru = o.optBoolean("noMailru", false);
         p.parkLast = o.optBoolean("parkLast", false);
+        p.backupId = o.optLong("backupId", 0);
+        p.autoFailover = o.optBoolean("autoFailover", false);
         p.board = o.optString("board", "");
         p.channelID = o.optString("channelID", "");
         p.serverKey = o.optString("serverKey", "");
@@ -306,6 +315,7 @@ final class Profile {
         intent.putExtra(OpenFluxTunnelService.EXTRA_MAX_UID, maxUid);
         intent.putExtra(OpenFluxTunnelService.EXTRA_STREAM, stream);
         intent.putExtra(OpenFluxTunnelService.EXTRA_TELEMOST_PARK_LAST, parkLastSeconds());
+        intent.putExtra(OpenFluxTunnelService.EXTRA_PROFILE_ID, id);
         String specs = "";
         if (session) {
             try {
