@@ -32,6 +32,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -306,6 +307,10 @@ public final class OpenFluxTunnelService extends VpnService {
     private static final long STANDBY_HOLD_MS = 30_000;
     private BroadcastReceiver screenReceiver;
     private ConnectivityManager.NetworkCallback networkCallback;
+    // Non-VPN networks the callback currently reports available: an onLost
+    // in standby tells "nothing left" from "another network (e.g. LTE) is
+    // already up" and the Session can move to it.
+    private final Set<Network> availableNetworks = Collections.synchronizedSet(new HashSet<>());
     // Whether the speed/health ticker is posted and drives FailoverController
     // itself (from CONNECTED until the next stop or restart).
     private volatile boolean tickerActive;
@@ -391,6 +396,19 @@ public final class OpenFluxTunnelService extends VpnService {
         wakeCore(false);
         standbyHoldUntil = SystemClock.elapsedRealtime() + STANDBY_HOLD_MS;
         if (failover != null) failover.onNetworkChanged(SystemClock.elapsedRealtime());
+    }
+
+    // An underlying network went away. With the screen off in standby, a
+    // loss with no other network stays in standby; when another non-VPN
+    // network is already available (its onAvailable came earlier), wake the
+    // Session as on any network change, respecting the 30 s hold so a
+    // flapping network cannot wake it again and again.
+    private void onNetworkLost(boolean anotherAvailable) {
+        long now = SystemClock.elapsedRealtime();
+        if (!screenInteractive() && standby) {
+            if (!anotherAvailable || now < standbyHoldUntil) return;
+        }
+        onNetworkChanged();
     }
 
     // Defensive: the callback watches non-VPN networks only, but a VPN
@@ -526,17 +544,19 @@ public final class OpenFluxTunnelService extends VpnService {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
                     if (isVpnNetwork(connectivity, network)) return;
+                    availableNetworks.add(network);
                     notificationHandler.post(() -> onNetworkChanged());
                 }
 
                 @Override public void onLost(Network network) {
                     if (isVpnNetwork(connectivity, network)) return;
-                    notificationHandler.post(() -> {
-                        // Losing the old network while the screen is off
-                        // stays in standby; a new one wakes the Session.
-                        if (!screenInteractive() && standby) return;
-                        onNetworkChanged();
-                    });
+                    boolean anotherAvailable;
+                    synchronized (availableNetworks) {
+                        availableNetworks.remove(network);
+                        anotherAvailable = !availableNetworks.isEmpty();
+                    }
+                    boolean another = anotherAvailable;
+                    notificationHandler.post(() -> onNetworkLost(another));
                 }
             };
             try {
