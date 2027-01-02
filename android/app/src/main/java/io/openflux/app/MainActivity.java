@@ -3708,9 +3708,9 @@ public final class MainActivity extends Activity {
                 for (Profile.Transport t : editorExtras) {
                     specs.put(new JSONObject().put("type", t.type).put("priority", t.priority));
                 }
-                return Mobile.tunMTU(specs.toString());
+                return (int) Mobile.tunMTU(specs.toString());
             }
-            return Mobile.classicTunMTU(editorTransportType);
+            return (int) Mobile.classicTunMTU(editorTransportType);
         } catch (Exception ignored) {
             return 0;
         }

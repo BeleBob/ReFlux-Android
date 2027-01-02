@@ -643,9 +643,9 @@ public final class OpenFluxTunnelService extends VpnService {
         // keeps the user's MTU.
         int mtuRule = 0;
         try {
-            mtuRule = sessionTransports.isEmpty()
+            mtuRule = (int) (sessionTransports.isEmpty()
                     ? Mobile.classicTunMTU(transportType)
-                    : Mobile.tunMTU(sessionTransports);
+                    : Mobile.tunMTU(sessionTransports));
         } catch (RuntimeException ignored) {
             mtuRule = 0;
         }
