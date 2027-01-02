@@ -189,6 +189,7 @@ public final class MainActivity extends Activity {
     private EditText maxTokenInput;
     private EditText maxUidInput;
     private View maxFieldsContainer;
+    private TextView effectiveMtuView;
     private EditText dnsInput;
     private EditText mtuInput;
     private EditText proxyPortInput;
@@ -3533,6 +3534,14 @@ public final class MainActivity extends Activity {
         section.addView(sessionFieldsContainer, matchWrap());
         applySessionVisibility();
 
+        effectiveMtuView = text("", 12, secondary, false);
+        LinearLayout.LayoutParams effectiveMtuParams = matchWrap();
+        effectiveMtuParams.topMargin = dp(10);
+        effectiveMtuParams.leftMargin = dp(4);
+        effectiveMtuParams.rightMargin = dp(4);
+        section.addView(effectiveMtuView, effectiveMtuParams);
+        updateEffectiveMtuRow();
+
         if (existing != null) {
             Profile toDelete = existing;
             Button delete = new Button(this);
@@ -3683,6 +3692,41 @@ public final class MainActivity extends Activity {
         setFloatingLabel(encryptionInput, editorSession
                 ? getString(R.string.e2e_key) : getString(R.string.e2e_key_optional));
         updateEncryptionHint();
+        updateEffectiveMtuRow();
+    }
+
+    // The core's tunnel MTU rule for the profile being edited (the same
+    // Mobile.tunMTU / classicTunMTU the tunnel uses): 1150 when Telemost is
+    // among the top-priority carriers, 0 when the user's MTU stays as is.
+    private int editorMtuRule() {
+        try {
+            if (editorSession && !editorStream) {
+                org.json.JSONArray specs = new org.json.JSONArray();
+                int mainPriority = parsePriority(priorityInput != null
+                        ? priorityInput.getText().toString() : "", editorPriority);
+                specs.put(new JSONObject().put("type", editorTransportType).put("priority", mainPriority));
+                for (Profile.Transport t : editorExtras) {
+                    specs.put(new JSONObject().put("type", t.type).put("priority", t.priority));
+                }
+                return (int) Mobile.tunMTU(specs.toString());
+            }
+            return (int) Mobile.classicTunMTU(editorTransportType);
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    // Shows the effective tunnel MTU in the profile editor when the core's
+    // rule lowers it; the MTU field in the settings keeps the user's value.
+    private void updateEffectiveMtuRow() {
+        if (effectiveMtuView == null) return;
+        int rule = editorMtuRule();
+        if (rule <= 0) {
+            effectiveMtuView.setVisibility(View.GONE);
+            return;
+        }
+        effectiveMtuView.setVisibility(View.VISIBLE);
+        effectiveMtuView.setText(getString(R.string.effective_mtu, mtu, Math.min(mtu, rule)));
     }
 
     // The Telemost idle park option is shown only when the profile has a
@@ -3780,6 +3824,10 @@ public final class MainActivity extends Activity {
 
         priorityInput = settingInput(getString(R.string.main_priority),
                 Integer.toString(editorPriority), InputType.TYPE_CLASS_NUMBER);
+        bindText(priorityInput, v -> {
+            editorPriority = parsePriority(v, editorPriority);
+            updateEffectiveMtuRow();
+        });
         boxedInput(box, priorityInput, dp(16));
 
         TextView extrasLabel = label(getString(R.string.extra_transports));
@@ -3812,6 +3860,7 @@ public final class MainActivity extends Activity {
 
     private void refreshExtras() {
         updateParkLastRow();
+        updateEffectiveMtuRow();
         if (extrasList == null) return;
         extrasList.removeAllViews();
         for (Profile.Transport t : editorExtras) {
@@ -3910,7 +3959,10 @@ public final class MainActivity extends Activity {
         }
         EditText priority = settingInput(getString(R.string.priority), Integer.toString(t.priority),
                 InputType.TYPE_CLASS_NUMBER);
-        bindText(priority, v -> t.priority = parsePriority(v, t.priority));
+        bindText(priority, v -> {
+            t.priority = parsePriority(v, t.priority);
+            updateEffectiveMtuRow();
+        });
         boxedInput(card, priority, dp(12));
         return card;
     }
@@ -4088,6 +4140,7 @@ public final class MainActivity extends Activity {
         }
         setFloatingLabel(urlInput, editorValueLabel());
         if (urlField != null) urlField.setVisibility("oneme".equals(editorTransportType) ? View.GONE : View.VISIBLE);
+        updateEffectiveMtuRow();
     }
 
     // MAX (OneMe) authenticates via a web token + numeric user id instead of
