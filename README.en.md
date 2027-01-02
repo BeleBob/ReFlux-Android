@@ -74,7 +74,8 @@ App (VPN or SOCKS5) -> Mail.ru / Yandex document -> ReFlux node -> the server's 
   recognised by its Wi-Fi gateway and mask, with no location permission;
   your own certificate can be added from a file.
 - **Transports**: Mail.ru Docs (the main one for ReFlux servers), Yandex Docs
-  and Volga, Cups.online, Avito Code, Yandex Telemost.
+  and Volga, Cups.online, Avito Code, Yandex Telemost, VK Teams and Jitsi
+  rooms.
 
 The original app's other features stay: installing a node on a VPS from the
 app, the "no server" mode with a PHP node, signed JS transports.

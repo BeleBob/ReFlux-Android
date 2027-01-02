@@ -310,6 +310,9 @@
     <string name="vk_teams_link">VK Teams call invite link (calls.myteam.mail.ru/join/…)</string>
     <string name="vk_teams_detail">Call room link (calls.myteam.mail.ru)</string>
     <string name="value_need_vkteams_link">%1$s: enter a VK Teams call invite link, https://calls.myteam.mail.ru/join/…</string>
+    <string name="jitsi_link">Jitsi room link (https://host/room)</string>
+    <string name="jitsi_detail">Jitsi Meet room link</string>
+    <string name="value_need_jitsi_link">%1$s: enter a Jitsi room link, https://host/room</string>
     <string name="telemost_link">Telemost meeting link (telemost.yandex.ru/j/…)</string>
     <string name="vyandex_link">Yandex document link (Volga)</string>
     <string name="yandex_link">Yandex document link</string>
