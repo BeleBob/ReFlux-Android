@@ -55,7 +55,7 @@ public final class OpenFluxTunnelService extends VpnService {
     public static final String EXTRA_MAX_UID = "max_uid";
     public static final String EXTRA_SESSION_TRANSPORTS = "session_transports";
     public static final String EXTRA_STREAM = "stream";
-    public static final String EXTRA_TELEMOST_PARK_LAST = "telemost_park_last";
+    public static final String EXTRA_TRANSPORT_PARAMS = "transport_params";
     public static final String EXTRA_PROFILE_ID = "profile_id";
 
     private static final String CHANNEL_ID = "openflux_tunnel";
@@ -113,8 +113,9 @@ public final class OpenFluxTunnelService extends VpnService {
     // Stream mode (Mobile.startStreamPacket, the PHP exit): its transport
     // type, or empty for the other modes.
     private volatile String streamType = "";
-    // park_last (seconds) for Telemost carriers of this profile; 0 is off.
-    private volatile int telemostParkLast;
+    // Carrier params of a classic profile as a JSON object (park_last for
+    // Telemost); session profiles carry them in their transport specs.
+    private volatile String transportParams = "";
     private volatile boolean active;
     private volatile ParcelFileDescriptor tunnel;
     private FileInputStream tunnelInput;
@@ -296,7 +297,7 @@ public final class OpenFluxTunnelService extends VpnService {
     // checker must not touch the kill switch, the session restart timer or
     // the probes. Wake on screen-on and on every network change.
     private volatile boolean standby;
-    private long standbyHoldUntil;
+    private volatile long standbyHoldUntil;
     // After a wake on a network change, give the Session time to reconnect
     // (the health checker runs meanwhile) before the next screen-off tick
     // can put it back into standby.
@@ -524,7 +525,8 @@ public final class OpenFluxTunnelService extends VpnService {
         boolean stream = intent != null && intent.getBooleanExtra(EXTRA_STREAM, false);
         streamType = stream ? transportType : "";
         activeProfileId = intent == null ? 0L : intent.getLongExtra(EXTRA_PROFILE_ID, 0L);
-        telemostParkLast = intent == null ? 0 : Math.max(0, intent.getIntExtra(EXTRA_TELEMOST_PARK_LAST, 0));
+        String transportParamsExtra = intent == null ? null : intent.getStringExtra(EXTRA_TRANSPORT_PARAMS);
+        transportParams = transportParamsExtra == null ? "" : transportParamsExtra;
         // MAX takes a token; Cups.online and Avito Code a base64 room code,
         // checked by the core.
         boolean needsUrl = !"oneme".equals(transportType) && !"cupsonline".equals(transportType)
@@ -591,14 +593,13 @@ public final class OpenFluxTunnelService extends VpnService {
 
     private String startCarrier(String transportType, String url, String encryptionSecret, String codec, String maxToken, String maxUid) {
         LogBuffer.applyCoreLevel(this);
-        Mobile.setTelemostParkLast(telemostParkLast);
         if (!streamType.isEmpty()) return Mobile.startStreamPacket(streamType, url);
         // The routing settings for this start (the core reads them in Start).
         String routingError = RoutingSettings.apply(this, routingDnsUpstream);
         if (!routingError.isEmpty()) return routingError;
         String specs = sessionTransports;
         return specs.isEmpty()
-                ? Mobile.start(transportType, url, encryptionSecret, codec, maxToken, maxUid)
+                ? Mobile.startWithParams(transportType, url, encryptionSecret, codec, maxToken, maxUid, transportParams)
                 : Mobile.startSession(specs, encryptionSecret);
     }
 
