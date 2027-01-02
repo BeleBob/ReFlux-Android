@@ -98,7 +98,9 @@ The app installs next to other OpenFlux clients and leaves their settings
 alone. Releases are signed with the project's permanent certificate, so new
 versions install over the old one and keep the profiles. From 1.2.0 the app
 updates itself: on the first update Android asks once whether ReFlux may
-install apps.
+install apps. While the VPN tunnel is on, checking for updates and downloading
+the APK go through it (a Session tunnel, a profile with a key); in proxy mode,
+on a classic profile without a key and without a tunnel they go direct.
 
 ## Connect
 1. Get an `openflux://` link or a QR code from the server's owner. A server
