@@ -1365,7 +1365,8 @@ public final class MainActivity extends Activity {
             case "cupsonline":
             case "avito":
             case "script": return R.drawable.ic_code;
-            case "vkteams": return R.drawable.ic_public;
+            case "vkteams":
+            case "jitsi": return R.drawable.ic_public;
             case "oneme": return R.drawable.ic_max;
             case "direct": return R.drawable.ic_link;
             default: return R.drawable.ic_public;
@@ -3846,10 +3847,10 @@ public final class MainActivity extends Activity {
 
         List<ScriptStore.Script> scripts = new ScriptStore(this).usable();
         boolean js = !scripts.isEmpty() || "script".equals(t.type);
-        String[] types = js ? new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "vkteams", "oneme", "script"}
-                : new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "vkteams", "oneme"};
-        String[] typeLabels = js ? new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "VK Teams", "MAX", "JS"}
-                : new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "VK Teams", "MAX"};
+        String[] types = js ? new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "vkteams", "jitsi", "oneme", "script"}
+                : new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "vkteams", "jitsi", "oneme"};
+        String[] typeLabels = js ? new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "VK Teams", "Jitsi", "MAX", "JS"}
+                : new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "VK Teams", "Jitsi", "MAX"};
         card.addView(chips(typeLabels, java.util.Arrays.asList(types).indexOf(t.type), i -> {
             t.type = types[i];
             t.value = "";
@@ -3926,6 +3927,11 @@ public final class MainActivity extends Activity {
     private static final Pattern TELEMOST_MEETING = Pattern.compile("https://telemost\\.yandex\\.ru/j/\\d+/?(\\?\\S*)?");
     private static final Pattern VKTEAMS_JOIN = Pattern.compile("https://calls\\.myteam\\.mail\\.ru/join/[A-Za-z0-9_-]{6,128}/?");
     private static final Pattern VKTEAMS_HASH = Pattern.compile("[A-Za-z0-9_-]{6,128}");
+    // Jitsi room links, as the core's jitsi.ParseRoom accepts them: a DNS
+    // host with at least two labels and one room name.
+    private static final Pattern JITSI_HOST = Pattern.compile("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+");
+    private static final Pattern JITSI_IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
+    private static final Pattern JITSI_ROOM = Pattern.compile("[a-z0-9][a-z0-9_-]{5,127}");
 
     // Returns why value can't serve as the transport's main field (document
     // link, board link, room code, node address, token), or null. Cups.online
@@ -3958,6 +3964,8 @@ public final class MainActivity extends Activity {
                 return TELEMOST_MEETING.matcher(value).matches() ? null : getString(R.string.value_need_telemost_link, label);
             case "vkteams":
                 return isVKTeamsLink(value) ? null : getString(R.string.value_need_vkteams_link, label);
+            case "jitsi":
+                return isJitsiLink(value) ? null : getString(R.string.value_need_jitsi_link, label);
             default:
                 return isValidDocumentUrl(value) ? null : getString(R.string.value_need_doc_link, label);
         }
@@ -3974,6 +3982,7 @@ public final class MainActivity extends Activity {
             case "avito": return getString(R.string.avito_code);
             case "telemost": return getString(R.string.telemost_link);
             case "vkteams": return getString(R.string.vk_teams_link);
+            case "jitsi": return getString(R.string.jitsi_link);
             case "vyandex": return getString(R.string.vyandex_link);
             default: return getString(R.string.yandex_link);
         }
@@ -4006,7 +4015,7 @@ public final class MainActivity extends Activity {
     }
 
     private View buildTransportTypeSelector() {
-        String[] builtIn = {"yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "oneme", "vkteams"};
+        String[] builtIn = {"yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "oneme", "vkteams", "jitsi"};
         String[][] builtInLabels = {
                 {"Yandex Docs", getString(R.string.yandex_doc)},
                 {"Yandex Docs (Volga)", getString(R.string.experimental)},
@@ -4016,9 +4025,11 @@ public final class MainActivity extends Activity {
                 {"Avito Code", getString(R.string.avito_detail)},
                 {"MAX (OneMe)", getString(R.string.max_detail)},
                 {"VK Teams", getString(R.string.vk_teams_detail)},
+                {"Jitsi", getString(R.string.jitsi_detail)},
         };
         int[] builtInIcons = {R.drawable.ic_yandex, R.drawable.ic_yandex, R.drawable.ic_yandex,
-                R.drawable.ic_mailru, R.drawable.ic_code, R.drawable.ic_code, R.drawable.ic_max, R.drawable.ic_public};
+                R.drawable.ic_mailru, R.drawable.ic_code, R.drawable.ic_code, R.drawable.ic_max, R.drawable.ic_public,
+                R.drawable.ic_public};
         List<ScriptStore.Script> scripts = new ScriptStore(this).usable();
 
         LinearLayout box = new LinearLayout(this);
@@ -6027,6 +6038,31 @@ public final class MainActivity extends Activity {
             if (!"/webim/vkcalls.html".equals(uri.getPath())) return false;
             String callId = uri.getQueryParameter("call_id");
             return callId != null && VKTEAMS_HASH.matcher(callId).matches();
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // Jitsi rooms: https://<host>/<room>, the core's jitsi.ParseRoom rule:
+    // a DNS host (at least two labels, no port, no IP literal) and one room
+    // name [a-z0-9][a-z0-9_-]{5,127}; any input case and a trailing slash are
+    // accepted, the core stores the lower-case form.
+    private boolean isJitsiLink(String value) {
+        if (value == null) return false;
+        try {
+            android.net.Uri uri = android.net.Uri.parse(value.trim());
+            if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null || uri.getPort() != -1) return false;
+            if (uri.getQuery() != null || uri.getFragment() != null) return false;
+            String host = uri.getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            if (host.length() > 253 || !JITSI_HOST.matcher(host).matches() || JITSI_IPV4.matcher(host).matches()) return false;
+            String path = uri.getPath();
+            if (path == null) return false;
+            while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+            if (!path.startsWith("/")) return false;
+            String room = path.substring(1).toLowerCase(Locale.ROOT);
+            return JITSI_ROOM.matcher(room).matches();
         } catch (Exception ignored) {
             return false;
         }
