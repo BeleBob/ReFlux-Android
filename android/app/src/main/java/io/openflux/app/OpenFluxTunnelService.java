@@ -635,6 +635,7 @@ public final class OpenFluxTunnelService extends VpnService {
         running = true;
         status = Status.CONNECTING;
         lastError = "";
+        tickerActive = false;
         startFailoverTicker();
         int session = generation.incrementAndGet();
         int selectedMtu = mtu;
