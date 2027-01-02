@@ -17,6 +17,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -25,6 +27,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+
+import io.openflux.bridge.mobile.Mobile;
 
 /**
  * Updating the app from inside it. The newest GitHub release's APK for this
@@ -38,6 +42,11 @@ import java.util.regex.Pattern;
  * marked release newer than the installed app counts, also when a plain one
  * came out after it, and marking or unmarking a published release on GitHub
  * takes effect at once.
+ *
+ * While the VPN tunnel runs a Session, the check and the download go through
+ * the tunnel (the core's loopback SOCKS5 proxy over it); with the tunnel off,
+ * in proxy mode or on a classic profile without a key they go direct, as
+ * before.
  */
 final class AppUpdate {
     /** The newest release, as far as updating needs it. */
@@ -308,21 +317,53 @@ final class AppUpdate {
         }
     }
 
+    // While the VPN tunnel runs a Session, the app's own connections go
+    // through the tunnel: the core keeps a loopback SOCKS5 proxy over it (the
+    // app itself is outside its VPN so the core's carriers do not loop).
+    // Null when the tunnel is off, in proxy mode or classic without a key:
+    // the update then goes direct, as before.
+    private static Proxy tunnelProxy() {
+        if (!Mobile.isConnected()) return null;
+        String addr = Mobile.tunnelProxyAddr();
+        if (addr == null || addr.isEmpty()) return null;
+        int colon = addr.lastIndexOf(':');
+        if (colon <= 0) return null;
+        try {
+            int port = Integer.parseInt(addr.substring(colon + 1));
+            return new Proxy(Proxy.Type.SOCKS, new InetSocketAddress(addr.substring(0, colon), port));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static final int MAX_REDIRECTS = 5;
+
+    // Opens url through the tunnel proxy (or directly) and follows redirects
+    // by hand: the proxy stays for every hop, including the jump from
+    // github.com to objects.githubusercontent.com that downloads the APK.
     private static HttpURLConnection get(String url) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(TIMEOUT_MS);
-        c.setReadTimeout(TIMEOUT_MS);
-        c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent", "ReFlux-Android");
-        if (url.startsWith("https://api.github.com/")) {
-            c.setRequestProperty("Accept", "application/vnd.github+json");
-        }
-        int code = c.getResponseCode();
-        if (code != HttpURLConnection.HTTP_OK) {
+        Proxy proxy = tunnelProxy();
+        for (int hops = 0; ; hops++) {
+            URL current = new URL(url);
+            HttpURLConnection c = (HttpURLConnection) (proxy == null
+                    ? current.openConnection() : current.openConnection(proxy));
+            c.setConnectTimeout(TIMEOUT_MS);
+            c.setReadTimeout(TIMEOUT_MS);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "ReFlux-Android");
+            if (url.startsWith("https://api.github.com/")) {
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+            }
+            int code = c.getResponseCode();
+            if (code == HttpURLConnection.HTTP_OK) return c;
+            String location = code == 301 || code == 302 || code == 303 || code == 307 || code == 308
+                    ? c.getHeaderField("Location") : null;
             c.disconnect();
-            throw new IOException("HTTP " + code);
+            if (location == null || location.isEmpty() || hops >= MAX_REDIRECTS) {
+                throw new IOException("HTTP " + code);
+            }
+            url = new URL(current, location).toString();
         }
-        return c;
     }
 
     private static String read(HttpURLConnection c) throws IOException {
