@@ -12,6 +12,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
@@ -304,6 +306,9 @@ public final class OpenFluxTunnelService extends VpnService {
     private static final long STANDBY_HOLD_MS = 30_000;
     private BroadcastReceiver screenReceiver;
     private ConnectivityManager.NetworkCallback networkCallback;
+    // Whether the speed/health ticker is posted and drives FailoverController
+    // itself (from CONNECTED until the next stop or restart).
+    private volatile boolean tickerActive;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!running) return;
@@ -328,6 +333,23 @@ public final class OpenFluxTunnelService extends VpnService {
         }
     };
 
+    // Drives FailoverController while the speed/health ticker is not running:
+    // during CONNECTING (the initial start or a restart after a switch or a
+    // failed probe) the health checker does not run, so CONNECT_TIMEOUT and
+    // PROBE_CONNECT_TIMEOUT would never fire without this ticker. It stops
+    // itself once the speed ticker takes over and is removed on stop/restart.
+    private static final long FAILOVER_TICK_MS = 1_000;
+    private final Runnable failoverTicker = new Runnable() {
+        @Override public void run() {
+            if (!running || !active || tickerActive) return;
+            if (failover == null || !failover.isEnabled()) return;
+            boolean connected = Mobile.isConnected();
+            boolean suppressed = awaitingCaptcha.get() || checkPending();
+            failover.tick(SystemClock.elapsedRealtime(), connected, suppressed);
+            if (running && active && !tickerActive) notificationHandler.postDelayed(this, FAILOVER_TICK_MS);
+        }
+    };
+
     private boolean screenInteractive() {
         if (powerManager == null) powerManager = getSystemService(PowerManager.class);
         return powerManager == null || powerManager.isInteractive();
@@ -346,6 +368,8 @@ public final class OpenFluxTunnelService extends VpnService {
         Mobile.wake();
         standby = false;
         if (refreshTicker && running) {
+            tickerActive = true;
+            notificationHandler.removeCallbacks(failoverTicker);
             notificationHandler.removeCallbacks(ticker);
             notificationHandler.post(ticker);
         }
@@ -367,6 +391,14 @@ public final class OpenFluxTunnelService extends VpnService {
         wakeCore(false);
         standbyHoldUntil = SystemClock.elapsedRealtime() + STANDBY_HOLD_MS;
         if (failover != null) failover.onNetworkChanged(SystemClock.elapsedRealtime());
+    }
+
+    // Defensive: the callback watches non-VPN networks only, but a VPN
+    // network must never count as a change of the phone's connectivity.
+    private static boolean isVpnNetwork(ConnectivityManager connectivity, Network network) {
+        if (connectivity == null || network == null) return false;
+        NetworkCapabilities capabilities = connectivity.getNetworkCapabilities(network);
+        return capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
     }
 
     // The service side of FailoverController: profile lookup, completeness
@@ -434,15 +466,24 @@ public final class OpenFluxTunnelService extends VpnService {
         probeFailures = 0;
         lastHealthCheckAt = SystemClock.elapsedRealtime();
         standbyHoldUntil = 0;
+        tickerActive = true;
+        notificationHandler.removeCallbacks(failoverTicker);
         notificationHandler.removeCallbacks(ticker);
         notificationHandler.post(ticker);
     }
 
     private void stopSpeedUpdates() {
+        tickerActive = false;
         notificationHandler.removeCallbacks(ticker);
+        notificationHandler.removeCallbacks(failoverTicker);
         standby = false;
         sentPerSec = 0;
         receivedPerSec = 0;
+    }
+
+    private void startFailoverTicker() {
+        notificationHandler.removeCallbacks(failoverTicker);
+        notificationHandler.post(failoverTicker);
     }
 
     // The app's language on Android before 13 (see Lang).
@@ -471,14 +512,25 @@ public final class OpenFluxTunnelService extends VpnService {
         } else {
             registerReceiver(screenReceiver, filter);
         }
+        // Watch the phone's underlying (non-VPN) networks: this app's own
+        // tunnel going down and up around a restart or a failover switch must
+        // not look like a network change (which would probe the primary at
+        // once), while a Wi-Fi <-> LTE switch still does. The default request
+        // already requires NET_CAPABILITY_NOT_VPN; naming it keeps that clear.
+        NetworkRequest request = new NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build();
         ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
         if (connectivity != null) {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
+                    if (isVpnNetwork(connectivity, network)) return;
                     notificationHandler.post(() -> onNetworkChanged());
                 }
 
                 @Override public void onLost(Network network) {
+                    if (isVpnNetwork(connectivity, network)) return;
                     notificationHandler.post(() -> {
                         // Losing the old network while the screen is off
                         // stays in standby; a new one wakes the Session.
@@ -488,7 +540,7 @@ public final class OpenFluxTunnelService extends VpnService {
                 }
             };
             try {
-                connectivity.registerDefaultNetworkCallback(networkCallback);
+                connectivity.registerNetworkCallback(request, networkCallback);
             } catch (RuntimeException ignored) {
                 networkCallback = null;
             }
@@ -583,6 +635,8 @@ public final class OpenFluxTunnelService extends VpnService {
         running = true;
         status = Status.CONNECTING;
         lastError = "";
+        tickerActive = false;
+        startFailoverTicker();
         int session = generation.incrementAndGet();
         int selectedMtu = mtu;
         String finalUrl = url;
