@@ -3924,7 +3924,7 @@ public final class MainActivity extends Activity {
     // A meeting's join link; a planned meeting's /p/ link is not one the
     // carrier can enter.
     private static final Pattern TELEMOST_MEETING = Pattern.compile("https://telemost\\.yandex\\.ru/j/\\d+/?(\\?\\S*)?");
-    private static final Pattern VKTEAMS_JOIN = Pattern.compile("https://calls\\.myteam\\.mail\\.ru/join/[A-Za-z0-9_-]{6,128}");
+    private static final Pattern VKTEAMS_JOIN = Pattern.compile("https://calls\\.myteam\\.mail\\.ru/join/[A-Za-z0-9_-]{6,128}/?");
     private static final Pattern VKTEAMS_HASH = Pattern.compile("[A-Za-z0-9_-]{6,128}");
 
     // Returns why value can't serve as the transport's main field (document
