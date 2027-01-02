@@ -362,7 +362,11 @@ final class AppUpdate {
             if (location == null || location.isEmpty() || hops >= MAX_REDIRECTS) {
                 throw new IOException("HTTP " + code);
             }
-            url = new URL(current, location).toString();
+            URL next = new URL(current, location);
+            if (!"https".equals(next.getProtocol())) {
+                throw new IOException("HTTP " + code + " redirect to non-https URL");
+            }
+            url = next.toString();
         }
     }
 
