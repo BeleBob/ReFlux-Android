@@ -332,6 +332,7 @@
     <string name="dns_default_detail">1.1.1.1 via the exit node; DNS queries in the VPN go through the tunnel</string>
     <string name="dns_custom">Custom DNS</string>
     <string name="dns_custom_hint">Enter the IPv4 address of a DNS server reachable from the exit node. Names like dns.google are not supported here: they would have to be resolved before the VPN starts.</string>
+    <string name="effective_mtu">MTU: %1$d (effective %2$d)</string>
     <string name="mtu_hint">The largest packet in the tunnel. You do not have to change it; lower it (for example, to 1280) if sites load only partly or the connection drops.</string>
     <string name="killswitch_detail">Block traffic when the tunnel is down instead of letting it bypass the tunnel</string>
     <string name="killswitch_hint">On: when the connection drops, apps lose network access instead of working around the tunnel. Off: after about 30 seconds without a connection the tunnel turns itself off and the network works as usual.</string>

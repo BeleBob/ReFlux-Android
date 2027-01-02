@@ -76,6 +76,10 @@ App (VPN or SOCKS5) -> Mail.ru / Yandex document -> ReFlux node -> the server's 
 - **Transports**: Mail.ru Docs (the main one for ReFlux servers), Yandex Docs
   and Volga, Cups.online, Avito Code, Yandex Telemost, VK Teams and Jitsi
   rooms.
+- **Telemost MTU.** When Telemost is the top carrier of a profile, the tunnel
+  MTU is lowered to 1150 automatically (never above the one in settings): a
+  whole IPv4 packet fits one Telemost stripe piece, so there is less
+  fragmentation and fewer retransmits on mobile networks.
 
 The original app's other features stay: installing a node on a VPS from the
 app, the "no server" mode with a PHP node, signed JS transports.

@@ -636,7 +636,20 @@ public final class OpenFluxTunnelService extends VpnService {
             stopSelf();
             return START_NOT_STICKY;
         }
-        int mtu = Math.max(576, Math.min(1500, intent.getIntExtra(EXTRA_MTU, 1400)));
+        int userMtu = Math.max(576, Math.min(1500, intent.getIntExtra(EXTRA_MTU, 1400)));
+        // The core's tunnel MTU rule (mobile.TunMTU / ClassicTunMTU): when
+        // Telemost is the top-priority carrier the VPN interface gets at
+        // most 1150, so one IPv4 packet fits one Telemost piece. A zero rule
+        // keeps the user's MTU.
+        int mtuRule = 0;
+        try {
+            mtuRule = sessionTransports.isEmpty()
+                    ? Mobile.classicTunMTU(transportType)
+                    : Mobile.tunMTU(sessionTransports);
+        } catch (RuntimeException ignored) {
+            mtuRule = 0;
+        }
+        int mtu = mtuRule > 0 ? Math.min(userMtu, mtuRule) : userMtu;
 
         if (!restartingInternally) {
             ProfileStore store = new ProfileStore(new SecureSettings(this));
