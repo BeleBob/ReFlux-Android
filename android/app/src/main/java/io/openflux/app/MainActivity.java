@@ -1365,6 +1365,7 @@ public final class MainActivity extends Activity {
             case "cupsonline":
             case "avito":
             case "script": return R.drawable.ic_code;
+            case "vkteams": return R.drawable.ic_public;
             case "oneme": return R.drawable.ic_max;
             case "direct": return R.drawable.ic_link;
             default: return R.drawable.ic_public;
@@ -3845,10 +3846,10 @@ public final class MainActivity extends Activity {
 
         List<ScriptStore.Script> scripts = new ScriptStore(this).usable();
         boolean js = !scripts.isEmpty() || "script".equals(t.type);
-        String[] types = js ? new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "oneme", "script"}
-                : new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "oneme"};
-        String[] typeLabels = js ? new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "MAX", "JS"}
-                : new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "MAX"};
+        String[] types = js ? new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "vkteams", "oneme", "script"}
+                : new String[]{"direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "vkteams", "oneme"};
+        String[] typeLabels = js ? new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "VK Teams", "MAX", "JS"}
+                : new String[]{"Direct", "Yandex", "Volga", "Board", "Mail.ru", "Cups", "Avito", "Telemost", "VK Teams", "MAX"};
         card.addView(chips(typeLabels, java.util.Arrays.asList(types).indexOf(t.type), i -> {
             t.type = types[i];
             t.value = "";
@@ -3923,6 +3924,8 @@ public final class MainActivity extends Activity {
     // A meeting's join link; a planned meeting's /p/ link is not one the
     // carrier can enter.
     private static final Pattern TELEMOST_MEETING = Pattern.compile("https://telemost\\.yandex\\.ru/j/\\d+/?(\\?\\S*)?");
+    private static final Pattern VKTEAMS_JOIN = Pattern.compile("https://calls\\.myteam\\.mail\\.ru/join/[A-Za-z0-9_-]{6,128}");
+    private static final Pattern VKTEAMS_HASH = Pattern.compile("[A-Za-z0-9_-]{6,128}");
 
     // Returns why value can't serve as the transport's main field (document
     // link, board link, room code, node address, token), or null. Cups.online
@@ -3953,6 +3956,8 @@ public final class MainActivity extends Activity {
                 return isValidDocumentUrl(value) ? null : getString(R.string.value_need_board_link, label);
             case "telemost":
                 return TELEMOST_MEETING.matcher(value).matches() ? null : getString(R.string.value_need_telemost_link, label);
+            case "vkteams":
+                return isVKTeamsLink(value) ? null : getString(R.string.value_need_vkteams_link, label);
             default:
                 return isValidDocumentUrl(value) ? null : getString(R.string.value_need_doc_link, label);
         }
@@ -3968,6 +3973,7 @@ public final class MainActivity extends Activity {
             case "cupsonline": return getString(R.string.cups_code);
             case "avito": return getString(R.string.avito_code);
             case "telemost": return getString(R.string.telemost_link);
+            case "vkteams": return getString(R.string.vk_teams_link);
             case "vyandex": return getString(R.string.vyandex_link);
             default: return getString(R.string.yandex_link);
         }
@@ -4000,7 +4006,7 @@ public final class MainActivity extends Activity {
     }
 
     private View buildTransportTypeSelector() {
-        String[] builtIn = {"yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "oneme"};
+        String[] builtIn = {"yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "oneme", "vkteams"};
         String[][] builtInLabels = {
                 {"Yandex Docs", getString(R.string.yandex_doc)},
                 {"Yandex Docs (Volga)", getString(R.string.experimental)},
@@ -4009,9 +4015,10 @@ public final class MainActivity extends Activity {
                 {"Cups.online", getString(R.string.cups_detail)},
                 {"Avito Code", getString(R.string.avito_detail)},
                 {"MAX (OneMe)", getString(R.string.max_detail)},
+                {"VK Teams", getString(R.string.vk_teams_detail)},
         };
         int[] builtInIcons = {R.drawable.ic_yandex, R.drawable.ic_yandex, R.drawable.ic_yandex,
-                R.drawable.ic_mailru, R.drawable.ic_code, R.drawable.ic_code, R.drawable.ic_max};
+                R.drawable.ic_mailru, R.drawable.ic_code, R.drawable.ic_code, R.drawable.ic_max, R.drawable.ic_public};
         List<ScriptStore.Script> scripts = new ScriptStore(this).usable();
 
         LinearLayout box = new LinearLayout(this);
@@ -6005,6 +6012,24 @@ public final class MainActivity extends Activity {
         } catch (SocketException ignored) {
         }
         return null;
+    }
+
+    // VK Teams rooms: the canonical invite link calls.myteam.mail.ru/join/<hash>
+    // or the web-client link myteam.mail.ru/webim/vkcalls.html?call_id=<hash>;
+    // the core normalizes both to the invite link.
+    private boolean isVKTeamsLink(String value) {
+        if (value == null) return false;
+        if (VKTEAMS_JOIN.matcher(value).matches()) return true;
+        try {
+            android.net.Uri uri = android.net.Uri.parse(value);
+            if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null || uri.getPort() != -1) return false;
+            if (!"myteam.mail.ru".equals(uri.getHost()) || uri.getFragment() != null) return false;
+            if (!"/webim/vkcalls.html".equals(uri.getPath())) return false;
+            String callId = uri.getQueryParameter("call_id");
+            return callId != null && VKTEAMS_HASH.matcher(callId).matches();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private boolean isValidDocumentUrl(String value) {
