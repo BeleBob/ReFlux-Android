@@ -307,6 +307,9 @@
     <string name="avito_code">Avito Code room code (base64)</string>
     <string name="telemost_park_last">Telemost: park the last lane when idle</string>
     <string name="telemost_park_last_detail">Saves battery and traffic: after 5 minutes without data the lane leaves the room and comes back on the first packet (needs an encryption key)</string>
+    <string name="vk_teams_link">VK Teams call invite link (calls.myteam.mail.ru/join/…)</string>
+    <string name="vk_teams_detail">Call room link (calls.myteam.mail.ru)</string>
+    <string name="value_need_vkteams_link">%1$s: enter a VK Teams call invite link, https://calls.myteam.mail.ru/join/…</string>
     <string name="telemost_link">Telemost meeting link (telemost.yandex.ru/j/…)</string>
     <string name="vyandex_link">Yandex document link (Volga)</string>
     <string name="yandex_link">Yandex document link</string>

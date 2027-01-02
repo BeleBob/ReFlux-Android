@@ -307,6 +307,9 @@
     <string name="avito_code">Код комнат Avito Code (base64)</string>
     <string name="telemost_park_last">Telemost: парковать последнюю полосу в простое</string>
     <string name="telemost_park_last_detail">Экономит батарею и трафик: через 5 минут без данных полоса выходит из комнаты и возвращается по первому пакету (нужен ключ шифрования)</string>
+    <string name="vk_teams_link">Ссылка-приглашение в звонок VK Teams (calls.myteam.mail.ru/join/…)</string>
+    <string name="vk_teams_detail">Ссылка на комнату звонка (calls.myteam.mail.ru)</string>
+    <string name="value_need_vkteams_link">%1$s: укажите ссылку-приглашение VK Teams, https://calls.myteam.mail.ru/join/…</string>
     <string name="telemost_link">Ссылка на встречу Телемоста (telemost.yandex.ru/j/…)</string>
     <string name="vyandex_link">Ссылка на документ Yandex (Volga)</string>
     <string name="yandex_link">Ссылка на документ Yandex</string>

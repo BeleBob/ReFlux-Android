@@ -298,6 +298,7 @@ final class Profile {
         if ("cupsonline".equals(type)) return "Cups.online";
         if ("avito".equals(type)) return "Avito Code";
         if ("telemost".equals(type)) return "Yandex Telemost";
+        if ("vkteams".equals(type)) return "VK Teams";
         if ("oneme".equals(type)) return "MAX (OneMe)";
         if ("script".equals(type)) return c.getString(R.string.transport_script);
         return "Yandex Docs";
@@ -313,7 +314,7 @@ final class Profile {
         for (String name : names.split(",")) {
             if (name.isEmpty()) continue;
             String type = name.replaceFirst("-\\d+$", "");
-            boolean known = Arrays.asList("direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "oneme", "script")
+            boolean known = Arrays.asList("direct", "yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "vkteams", "oneme", "script")
                     .contains(type);
             if (out.length() > 0) out.append(", ");
             out.append(known ? transportLabel(c, type) + name.substring(type.length()).replace('-', ' ') : name);
